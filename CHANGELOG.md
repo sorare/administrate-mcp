@@ -93,12 +93,6 @@ controller already does the work can drop `run` to go through the controller; se
 - `Authorization::Base#defines?`, which tells whether an adapter decides a predicate; the Pundit
   adapter answers whether the policy defines it.
 
-- `write_rejected` and `write_mismatch` categories for `report_mcp_improvement`, for a write tool
-  that refused a change the person needed, or that previewed or saved something other than what was
-  asked. The tool's description tells the client when to use them.
-- A `missing_action` category for `report_mcp_improvement`, which the client sends unprompted
-  when the person asks for an admin action no tool offers.
-
 ## [0.7.1] - 2026-12-18
 
 ### Added
