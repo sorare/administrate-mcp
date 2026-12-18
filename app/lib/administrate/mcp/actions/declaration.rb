@@ -11,6 +11,7 @@ module Administrate
       #     description 'Refund the order to the card it was paid with.'
       #     param :reason, :string, description: 'Why the order is refunded.', enum: %w[damaged late]
       #     param :note, :string, optional: true
+      #     param :coupon, :string, nullable: true
       #   end
       class Declaration
         PARAM_TYPES = %w[string integer number boolean array object file].freeze
@@ -44,14 +45,16 @@ module Administrate
           @description = text.to_s.strip
         end
 
-        def add_param(name, type, description: nil, optional: false, enum: nil, items: nil, filename: nil, schema: nil)
+        def add_param(name, type, description: nil, optional: false, nullable: false, enum: nil, items: nil,
+                      filename: nil, schema: nil)
           key = name.to_s
           raise ArgumentError, "#{@name}: param #{key} is declared twice" if @params.key?(key)
           raise ArgumentError, "#{@name}: reserved param name #{key}" if RESERVED_PARAMS.include?(key)
 
           @params[key] = {
-            type: param_type!(key, type), description:, required: !optional, enum: enum&.map(&:to_s),
-            items: items && item_spec!(key, items), filename:, schema: schema && extra_schema!(key, schema, items)
+            type: param_type!(key, type), description:, required: !optional, nullable: nullable!(key, type, nullable),
+            enum: enum&.map(&:to_s), items: items && item_spec!(key, items), filename:,
+            schema: schema && extra_schema!(key, schema, items)
           }.compact
         end
 
@@ -108,6 +111,15 @@ module Administrate
           return type if PARAM_TYPES.include?(type)
 
           raise ArgumentError, "#{@name}: param #{key} has unknown type #{type} (#{PARAM_TYPES.join(', ')})"
+        end
+
+        def nullable!(key, type, nullable)
+          raise ArgumentError, "#{@name}: nullable: of param #{key} must be true or false" unless
+            [true, false].include?(nullable)
+          raise ArgumentError, "#{@name}: param #{key} is a file, which cannot be null" if
+            nullable && type.to_s == 'file'
+
+          true if nullable
         end
 
         def item_spec!(key, items)

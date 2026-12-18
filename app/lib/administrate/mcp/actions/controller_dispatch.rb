@@ -41,7 +41,7 @@ module Administrate
 
         def submit
           controller = dispatch
-          raise UnauthorizedError, "Your admin roles do not let you #{@action.name} on #{@action.resource_name}" if
+          raise ResourceForbiddenError, "Your admin roles do not let you #{@action.name} on #{@action.resource_name}" if
             controller.response.status == 401
 
           outcome(controller.response, controller.flash)

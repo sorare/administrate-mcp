@@ -343,6 +343,101 @@ RSpec.describe Administrate::MCP::JsonRpcController do
       end
     end
 
+    describe 'refused actions on admin_resource_action' do
+      let(:gadget) { create(:gadget, label: 'Dial') }
+
+      before do
+        api_key.update!(write_access: true)
+        Administrate::MCP.config.actions.token_store = ActiveSupport::Cache::MemoryStore.new
+      end
+
+      def call_action_tool(arguments)
+        body = { jsonrpc: '2.0', method: 'tools/call', id: 7, params: { name: 'admin_resource_action', arguments: } }
+        post '/', params: body.to_json, headers: headers
+        response.parsed_body['result']
+      end
+
+      def refuse(*predicates)
+        Administrate::MCP.config.authorization = Class.new(Administrate::MCP::Authorization::Base) do
+          define_method(:authorized?) { |_admin, _target, action| predicates.exclude?(action) }
+        end.new
+      end
+
+      def expect_tool_error(result, message)
+        expect(response).to have_http_status(:ok)
+        expect(response.headers['X-Auth-Error']).to be_nil
+        expect(result['isError']).to be(true)
+        expect(result.dig('content', 0, 'text')).to eq(message)
+      end
+
+      it 'answers a preview the authorization adapter refuses as a tool error, not a 403, and writes nothing' do
+        refuse(:relabel?)
+
+        result = call_action_tool(resource: 'gadget', action: 'relabel', id: gadget.id, params: { label: 'Knob' })
+
+        expect_tool_error(result, 'Not authorized to relabel? Gadget')
+        expect(gadget.reload.label).to eq('Dial')
+      end
+
+      it 'answers a routed action whose predicate is refused as a tool error, not a 403' do
+        refuse(:polish?)
+
+        result = call_action_tool(resource: 'gadget', action: 'polish', id: gadget.id, params: { finish: 'matte' })
+
+        expect_tool_error(result, 'Not authorized to polish? Gadget')
+        expect(gadget.reload.label).to eq('Dial')
+      end
+
+      it 'answers a run refused with a preview token as a tool error, not a 403, and writes nothing' do
+        arguments = { resource: 'gadget', action: 'relabel', id: gadget.id, params: { label: 'Knob' } }
+        preview_token = call_action_tool(arguments).dig('structuredContent', 'preview_token')
+        refuse(:relabel?)
+
+        result = call_action_tool(arguments.merge(preview_token:))
+
+        expect_tool_error(result, 'Not authorized to relabel? Gadget')
+        expect(gadget.reload.label).to eq('Dial')
+      end
+
+      it 'answers a run the controller refuses as a tool error, not a 403' do
+        arguments = { resource: 'gadget', action: 'polish', id: gadget.id, params: { finish: 'matte' } }
+        preview_token = call_action_tool(arguments).dig('structuredContent', 'preview_token')
+        Administrate::MCP.config.actions.sign_in = ->(_env, _admin) {}
+
+        result = call_action_tool(arguments.merge(preview_token:))
+
+        expect_tool_error(result, 'Your admin roles do not let you polish on gadget')
+        expect(gadget.reload.label).to eq('Dial')
+      end
+    end
+
+    describe 'a refusal on any tool that takes a resource' do
+      let(:gadget) { create(:gadget, label: 'Dial') }
+      let(:arguments) { { resource: 'gadget', id: gadget.id, action: 'relabel', params: { label: 'Knob' } } }
+
+      before do
+        api_key.update!(write_access: true)
+        Administrate::MCP.config.authorization = Class.new(Administrate::MCP::Authorization::Base) do
+          def authorized?(*) = false
+        end.new
+      end
+
+      Administrate::MCP::ServerBuilder.built_in_tools(scopes: ['write']).each do |tool|
+        next unless tool.input_schema_value.to_h.dig(:properties, :resource)
+
+        it "answers #{tool.name_value} as a tool error, not a 403" do
+          tool_arguments = arguments.slice(*tool.input_schema_value.to_h[:properties].keys.map(&:to_sym))
+          params = { name: tool.name_value, arguments: tool_arguments }
+          post '/', params: { jsonrpc: '2.0', method: 'tools/call', id: 8, params: }.to_json, headers: headers
+
+          expect(response).to have_http_status(:ok)
+          expect(response.headers['X-Auth-Error']).to be_nil
+          expect(response.parsed_body.dig('result', 'isError')).to be(true)
+          expect(gadget.reload.label).to eq('Dial')
+        end
+      end
+    end
+
     context 'without the required Accept header' do
       it 'returns 406' do
         post '/',
