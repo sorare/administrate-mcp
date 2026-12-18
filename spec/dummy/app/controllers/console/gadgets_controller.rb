@@ -18,6 +18,12 @@ module Console
       head :forbidden
     end
 
+    def seal
+      requested_resource.update!(label: "#{requested_resource.label} (sealed)")
+      flash[:notice] = "#{requested_resource.label} sealed"
+      redirect_to console_root_path
+    end
+
     private
 
     def console_root_path

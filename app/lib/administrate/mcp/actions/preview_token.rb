@@ -12,6 +12,10 @@ module Administrate
         INVALID_ERROR = 'This preview_token was not issued for these arguments, or it expired: preview the action ' \
                         'again and ask for a new yes'
         USED_ERROR = 'This preview_token has already run: preview the action again and ask for a new yes'
+        PROCESS_STORE_ERROR = 'config.actions.token_store is %<store>s, which each process keeps for itself, so a ' \
+                              'preview_token could run once per process. Outside development and test, use a store ' \
+                              'shared by every process serving the MCP endpoint, such as a Redis or database cache'
+        PROCESS_STORES = [ActiveSupport::Cache::MemoryStore, ActiveSupport::Cache::FileStore].freeze
         FORGETFUL_STORE_ERROR = 'config.actions.token_store did not keep the claim on a preview_token, so the ' \
                                 'token could run again. Use a store that keeps its entries and is shared by every ' \
                                 'process serving the MCP endpoint, not ActiveSupport::Cache::NullStore'
@@ -28,10 +32,6 @@ module Administrate
             USED_ERROR unless claim(token)
           end
 
-          def release(token)
-            store.delete(claim_key(token))
-          end
-
           def ttl
             Administrate::MCP.config.actions.preview_ttl.to_i
           end
@@ -46,7 +46,14 @@ module Administrate
           end
 
           def store
-            Administrate::MCP.config.actions.store
+            store = Administrate::MCP.config.actions.store
+            raise ConfigurationError, format(PROCESS_STORE_ERROR, store: store.class.name) if per_process?(store)
+
+            store
+          end
+
+          def per_process?(store)
+            !Rails.env.local? && PROCESS_STORES.any? { |store_class| store.is_a?(store_class) }
           end
 
           def claim_key(token)

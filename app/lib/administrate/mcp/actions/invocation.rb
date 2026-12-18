@@ -19,7 +19,8 @@ module Administrate
         NO_ID_ERROR = '%<action>s runs on the whole %<resource>s, not on one record: leave id out'
         FAILED_ERROR = 'The action reported a failure: %<messages>s. It may have done part of its work, so this ' \
                        'preview_token is spent: look the record up before previewing it again'
-        STATUS_ERROR = 'The admin answered HTTP %<status>s to %<action>s, and ran nothing'
+        STATUS_ERROR = 'The admin answered HTTP %<status>s to %<action>s. It may have done part of its work before ' \
+                       'answering, so this preview_token is spent: look the record up before previewing it again'
 
         Result = Struct.new(:data, :error, keyword_init: true)
 
@@ -105,7 +106,6 @@ module Administrate
         end
 
         def refused(status)
-          PreviewToken.release(@preview_token)
           Result.new(error: format(STATUS_ERROR, status:, action: @action.name))
         end
 

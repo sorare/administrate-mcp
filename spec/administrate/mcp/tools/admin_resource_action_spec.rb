@@ -12,7 +12,7 @@ RSpec.describe Administrate::MCP::Tools::AdminResourceAction do
     it 'lists every action of the resource, with its parameters, target and reversibility' do
       actions = call_action(resource: 'gadget').structured_content[:actions]
 
-      expect(actions.pluck(:name)).to eq(%w[relabel polish scrap lock])
+      expect(actions.pluck(:name)).to eq(%w[relabel polish scrap lock seal])
       expect(actions.find { |action| action[:name] == 'polish' }).to include(
         on: 'one record (give its id)',
         reversible: false,
@@ -46,7 +46,7 @@ RSpec.describe Administrate::MCP::Tools::AdminResourceAction do
       actions = call_action(resource: 'gadget').structured_content[:actions]
 
       expect(actions.to_h { |action| [action[:name], action[:allowed]] })
-        .to eq('relabel' => false, 'polish' => true, 'scrap' => true, 'lock' => true)
+        .to eq('relabel' => false, 'polish' => true, 'scrap' => true, 'lock' => true, 'seal' => true)
     end
 
     it 'leaves allowed unknown for a routed action whose policy has no predicate for it' do
@@ -107,6 +107,15 @@ RSpec.describe Administrate::MCP::Tools::AdminResourceAction do
       expect(text_of(call_action(resource: 'gadget', action: 'polish', id: gadget.id))).to eq('finish: missing')
       expect(text_of(call_action(resource: 'gadget', action: 'polish', id: gadget.id, params: { finish: 'raw' })))
         .to eq('finish must be one of matte, gloss')
+    end
+
+    it 'refuses a value of another type than the declared one, nested values included' do
+      expect(text_of(call_action(resource: 'gadget', action: 'polish', id: gadget.id,
+                                 params: { finish: { role: 'super' } })))
+        .to eq('finish must be a string')
+      expect(text_of(call_action(resource: 'widget', action: 'import',
+                                 params: { file: 'Alpha', featured: { role: 'super', x: ['1'] } })))
+        .to eq('featured must be a boolean')
     end
 
     it 'refuses an action the dashboard does not declare' do
@@ -175,6 +184,26 @@ RSpec.describe Administrate::MCP::Tools::AdminResourceAction do
       expect(gadget.reload.label).to eq('Dial')
     end
 
+    it 'refuses a token store that each process keeps for itself outside development and test' do
+      arguments = { resource: 'gadget', action: 'polish', id: gadget.id, params: { finish: 'matte' } }
+      preview_token = preview_token_for(**arguments)
+      allow(Rails).to receive(:env).and_return(ActiveSupport::EnvironmentInquirer.new('production'))
+
+      response = call_action(**arguments, preview_token:)
+
+      expect(text_of(response)).to include('config.actions.token_store is ActiveSupport::Cache::MemoryStore')
+      expect(gadget.reload.label).to eq('Dial')
+    end
+
+    it 'looks the record up in the base scope of the resource, like the admin' do
+      entry = Administrate::MCP::DashboardRegistry.find('gadget')
+      allow(entry).to receive(:base_scope).and_return(-> { Gadget.where.not(id: gadget.id) })
+
+      response = call_action(resource: 'gadget', action: 'relabel', id: gadget.id, params: { label: 'Hidden' })
+
+      expect(text_of(response)).to include('not found')
+    end
+
     it 'refuses a token previewed for other arguments' do
       preview_token = preview_token_for(resource: 'gadget', action: 'polish', id: gadget.id,
                                         params: { finish: 'matte' })
@@ -226,14 +255,24 @@ RSpec.describe Administrate::MCP::Tools::AdminResourceAction do
         .to eq(Administrate::MCP::Actions::PreviewToken::USED_ERROR)
     end
 
-    it 'reads an error status as a refusal and gives the token back' do
+    it 'refuses an action whose route constraints refuse the request, and runs nothing' do
+      response = call_action(resource: 'gadget', action: 'seal', id: gadget.id,
+                             preview_token: preview_token_for(resource: 'gadget', action: 'seal', id: gadget.id))
+
+      expect(text_of(response)).to eq(format(Administrate::MCP::Actions::ControllerDispatch::CONSTRAINTS_ERROR,
+                                             action: 'seal'))
+      expect(gadget.reload.label).to eq('Dial')
+    end
+
+    it 'reads an error status as a refusal and spends the token, since the controller may have done work' do
       arguments = { resource: 'gadget', action: 'lock', id: gadget.id }
       preview_token = preview_token_for(**arguments)
 
       response = call_action(**arguments, preview_token:)
 
-      expect(text_of(response)).to eq('The admin answered HTTP 403 to lock, and ran nothing')
-      expect(text_of(call_action(**arguments, preview_token:))).to include('HTTP 403')
+      expect(text_of(response)).to start_with('The admin answered HTTP 403 to lock.')
+      expect(text_of(call_action(**arguments, preview_token:)))
+        .to eq(Administrate::MCP::Actions::PreviewToken::USED_ERROR)
     end
 
     it 'hands a file param to the controller as an uploaded file, from its text or its base64' do
@@ -408,6 +447,18 @@ RSpec.describe Administrate::MCP::Tools::AdminResourceAction do
 
       expect(calls.pluck(:tool_name)).to eq(%w[admin_resource_action admin_resource_action])
       expect(calls.last[:arguments]).to include(resource: 'gadget', action: 'relabel', preview_token: be_present)
+    end
+
+    it 'reports the size of a file param to on_tool_call, not its content' do
+      calls = []
+      Administrate::MCP.config.on_tool_call = ->(**call) { calls << call }
+
+      run_action(resource: 'widget', action: 'import', params: { file: { filename: 'w.txt', content: "Alpha\n" } })
+      run_action(resource: 'widget', action: 'import', params: { file: "Beta\n", featured: true })
+
+      expect(calls.map { |call| call.dig(:arguments, :params) }.uniq).to eq(
+        [{ file: { 'filename' => 'w.txt', 'characters' => 6 } }, { file: { 'characters' => 5 }, featured: true }]
+      )
     end
   end
 

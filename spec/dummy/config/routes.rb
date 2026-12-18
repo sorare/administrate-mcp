@@ -21,6 +21,7 @@ Rails.application.routes.draw do
         post :polish
         post :scrap
         post :lock
+        post :seal, constraints: ->(request) { request.remote_ip == '10.0.0.1' }
       end
     end
     resources :widgets, only: [] do

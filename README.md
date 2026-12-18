@@ -293,7 +293,10 @@ inherit them.
 ### Params
 
 `param name, type, **options` declares one parameter. The tool closes the object, so a parameter
-the declaration does not name is refused before anything runs.
+the declaration does not name is refused before anything runs. Each value must have its declared
+JSON type, and an array's elements the type of its `items:`: a value of another type, an object
+included, is refused rather than converted, so a controller never receives nested params it did not
+declare.
 
 | Type | The client sends | A routed action's controller receives | A `run` block receives |
 | --- | --- | --- | --- |
@@ -364,7 +367,12 @@ and `preview_token`.
    [Returning data from an action](docs/dashboards.md#returning-data-from-an-action).
 
 Every call, previews included, goes through `config.on_tool_call` and `config.instrument` like any
-other tool call.
+other tool call. A file param reaches `on_tool_call` as its filename and size, not its content.
+
+The `page`, the `file` and the error of a failed action carry what the controller rendered, sent or
+raised, as they are: the field filters of the read tools (`MCP_SKIPPED_ATTRIBUTES`, password fields)
+do not apply to them. Declare routed actions whose page or file shows data the MCP should not, such
+as secrets, with `run` instead, and return only what the client needs.
 
 ### Routed actions: what the controller must do
 
@@ -390,13 +398,21 @@ The engine builds the request in memory and hands it to the controller, in the s
   from the MCP from one from the browser, for example to record where a decision came from;
 - without the CSRF check, for that request only.
 
+The route's constraints are checked against that request before the controller gets it: a route
+behind a constraint the request does not meet (a subdomain, an IP list, an `authenticate` block)
+answers an error, and nothing runs. The Rack middleware stack does not run, since the request never
+goes through it: a check that lives only in a middleware (a rate limit, an IP allowlist, a second
+factor kept in the session) does not apply to routed actions. Put such checks in the controller or
+in a route constraint. When two controllers of the dashboard route the action, the engine refuses
+to pick one: name it with `controller:`.
+
 The engine then reads the response:
 
 | The controller | The tool answers |
 | --- | --- |
 | sets `flash[:alert]` or `flash[:error]` | a failure, with the messages. The token is spent, since the action may have done part of its work |
 | answers a 401 | an authorization error |
-| answers any other 4xx or 5xx status | a refusal: nothing ran, and the token can be used again |
+| answers any other 4xx or 5xx status | a refusal with the status. The token is spent, since the controller may have done part of its work before answering |
 | sends a file (`send_data`, `send_file`, or any non-HTML body) | done, with the file |
 | renders an HTML page | done, with the text of its `<main>`, or of its `<body>` |
 | redirects, with or without `flash[:notice]` or `flash[:success]` | done, with the notices and the path it redirected to, as `redirected_to` |
@@ -425,7 +441,7 @@ end
 ### Actions with a `run` block
 
 The block receives `admin:` and `params:`, and `record:` for a member action, which the engine loads
-by id or slug. `params` holds only the declared parameters, with their JSON types, file params as
+by id or slug from the resource's `MCP_BASE_SCOPE`, as the read tools do. `params` holds only the declared parameters, with their JSON types, file params as
 uploaded files and uploads resolved; read it with symbol or string keys. The block runs with the
 declaration as `self`, so call your services by their constant.
 
@@ -467,7 +483,7 @@ Administrate::MCP.configure do |c|
   end
 
   c.actions.host = 'admin.example.com' # default: the host of admin_origin
-  c.actions.token_store = Rails.cache  # default; any store answering write(unless_exist:, expires_in:) and delete
+  c.actions.token_store = Rails.cache  # default; any store answering write(unless_exist:, expires_in:) and exist?
   c.actions.environment = ENV.fetch('DEPLOY_ENV', Rails.env) # default: Rails.env
   c.actions.preview_ttl = 30 * 60      # seconds; default 30 minutes
 end
@@ -480,8 +496,9 @@ Previews and actions with `run` do not need it.
 
 The token store must keep its entries and be shared by every process that serves the MCP endpoint,
 so that a token used on one cannot run again on another: a cache in memory does for one process
-only. A store that keeps nothing, such as `ActiveSupport::Cache::NullStore`, fails every run with a
-configuration error rather than let a token run twice.
+only. Outside development and test, a `MemoryStore` or a `FileStore` fails every run with a
+configuration error, and so does a store that keeps nothing, such as `ActiveSupport::Cache::NullStore`,
+rather than let a token run twice.
 
 ### Excluded environments
 

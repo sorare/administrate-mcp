@@ -3,7 +3,7 @@
 RSpec.describe Administrate::MCP::Actions::Coverage do
   it 'lists the custom routes of Administrate controllers, leaving out reads, forms and other controllers' do
     expect(described_class.new.custom_routes.keys).to contain_exactly(
-      'console/gadgets#polish', 'console/gadgets#scrap', 'console/gadgets#lock',
+      'console/gadgets#polish', 'console/gadgets#scrap', 'console/gadgets#lock', 'console/gadgets#seal',
       'console/widgets#import', 'console/widgets#export', 'console/widgets#purge_all',
       'console/widgets#reindex', 'console/widgets#audit'
     )

@@ -73,7 +73,15 @@ controller already does the work can drop `run` to go through the controller; se
   `{ filename, content | base64 }`.
 - `excluded_envs:` keeps an action out of the listing and refuses it in the named environments.
 - A token store that does not keep the claim on a `preview_token`, such as `ActiveSupport::Cache::NullStore`,
-  fails the run with a configuration error instead of letting the token run again.
+  fails the run with a configuration error instead of letting the token run again. So does a store each
+  process keeps for itself (`MemoryStore`, `FileStore`) outside development and test.
+- A param value of another type than its declaration is refused, an object included.
+- A routed action's route constraints are checked before its controller runs, and an action two
+  controllers of the dashboard route is refused until `controller:` names one.
+- A routed action that answers a 4xx or 5xx status spends its `preview_token`, since the controller
+  may have done part of its work before answering.
+- A `run` block's record is looked up in the resource's `MCP_BASE_SCOPE`.
+- File params reach `on_tool_call` as their filename and size, not their content.
 - `mcp_excluded_action name, reason:` records a custom route kept out of the MCP on purpose.
 - `Administrate::MCP::Actions::Coverage`, for a host spec that fails when a custom admin route is
   neither declared nor excluded, with a baseline of routes still undecided.

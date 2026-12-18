@@ -10,6 +10,10 @@ module Administrate
       class Action
         NOT_ROUTED_ERROR = 'The admin routes no %<action>s action for %<resource>s'
 
+        SCALAR_TYPES = {
+          'string' => [String], 'integer' => [Integer], 'number' => [Numeric], 'boolean' => [TrueClass, FalseClass]
+        }.freeze
+
         attr_reader :entry, :declaration
 
         delegate :name, :description, :params, :excluded_envs, :routed?, :predicate, to: :declaration
@@ -86,7 +90,7 @@ module Administrate
         def param_errors(values)
           values = values.to_h.transform_keys(&:to_s)
           [unknown_params_error(values.keys - params_schema[:properties].keys), missing_params_error(values),
-           *enum_errors(values)].compact
+           *type_errors(values), *enum_errors(values)].compact
         end
 
         def file_param?(key)
@@ -123,9 +127,36 @@ module Administrate
           "#{missing.join(', ')}: missing" if missing.any?
         end
 
+        def type_errors(values)
+          params.filter_map do |key, param|
+            next if values[key].nil? || param[:type] == 'file' || of_type?(values[key], param)
+
+            "#{key} must be #{type_description(param)}"
+          end
+        end
+
+        def of_type?(value, param)
+          return value.is_a?(Array) && value.all? { |item| item_of_type?(item, param[:items]) } if
+            param[:type] == 'array'
+
+          SCALAR_TYPES.fetch(param[:type], []).any? { |type| value.is_a?(type) }
+        end
+
+        def item_of_type?(item, items)
+          return SCALAR_TYPES.values.flatten.any? { |type| item.is_a?(type) } if items.nil?
+
+          items[:type] == 'file' || of_type?(item, items)
+        end
+
+        def type_description(param)
+          return "an array of #{param.dig(:items, :type) || 'scalar'} values" if param[:type] == 'array'
+
+          "#{param[:type] == 'integer' ? 'an' : 'a'} #{param[:type]}"
+        end
+
         def enum_errors(values)
           params.filter_map do |key, param|
-            next if param[:enum].nil? || values[key].nil?
+            next if param[:enum].nil? || values[key].nil? || !of_type?(values[key], param)
             next if Array.wrap(values[key]).all? { |value| param[:enum].include?(value.to_s) }
 
             "#{key} must be one of #{param[:enum].join(', ')}"

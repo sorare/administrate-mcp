@@ -61,9 +61,9 @@ module Administrate
         end
 
         def find_record!(entry, id)
-          model_class = entry.model_class
-          record = model_class.find_by(id:) || friendly_find(model_class, id)
-          raise InvalidArgumentError, format(NOT_FOUND_ERROR, resource: model_class.name, id:) unless record
+          scope = entry.scope
+          record = scope.find_by(id:) || friendly_find(scope, id)
+          raise InvalidArgumentError, format(NOT_FOUND_ERROR, resource: entry.model_class.name, id:) unless record
 
           record
         end
@@ -77,10 +77,10 @@ module Administrate
                            environment: Administrate::MCP.config.actions.environment_name)
         end
 
-        def friendly_find(model_class, id)
-          return nil unless model_class.respond_to?(:friendly)
+        def friendly_find(scope, id)
+          return nil unless scope.respond_to?(:friendly)
 
-          model_class.friendly.find(id)
+          scope.friendly.find(id)
         rescue ActiveRecord::RecordNotFound
           nil
         end

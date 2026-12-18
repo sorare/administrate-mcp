@@ -32,6 +32,10 @@ class GadgetDashboard < Administrate::BaseDashboard
     description 'Lock a gadget.'
   end
 
+  mcp_action :seal, reversible: false do
+    description 'Seal a gadget, from the office network only.'
+  end
+
   def display_resource(gadget)
     gadget.label
   end

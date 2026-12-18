@@ -18,17 +18,27 @@ module Administrate
             def path(id)
               journey.format(id ? { id: } : {})
             end
+
+            def accepts?(request)
+              journey.matches?(request) && journey.app.matches?(request)
+            end
           end
 
         WRITE_ACTIONS = %w[create update destroy].freeze
 
+        AMBIGUOUS_ERROR = '%<controllers>s all route %<action>s for %<dashboard>s: name the one the action goes ' \
+                          'through with `controller:`'
+
         class << self
           def find(dashboard_class, action, controller: nil)
-            journey = routes.find do |route|
+            journeys = routes.select do |route|
               route.defaults[:action] == action.to_s && route.verb.present? &&
-                (controller ? route.defaults[:controller] == controller : dashboard_for(route) == dashboard_class)
+                served_by?(route, dashboard_class, controller)
             end
-            journey && build(journey)
+            controllers = journeys.map { |route| route.defaults[:controller] }.uniq
+            raise ConfigurationError, ambiguous_error(controllers, action, dashboard_class) if controllers.size > 1
+
+            journeys.first && build(journeys.first)
           end
 
           def custom
@@ -55,6 +65,14 @@ module Administrate
           end
 
           private
+
+          def served_by?(route, dashboard_class, controller)
+            controller ? route.defaults[:controller] == controller : dashboard_for(route) == dashboard_class
+          end
+
+          def ambiguous_error(controllers, action, dashboard_class)
+            format(AMBIGUOUS_ERROR, controllers: controllers.join(', '), action:, dashboard: dashboard_class.name)
+          end
 
           def routes
             Rails.application.routes.routes

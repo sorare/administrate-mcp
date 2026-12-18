@@ -19,6 +19,10 @@ module Administrate
         NO_SIGN_IN_ERROR = 'config.actions.sign_in is not set, so the engine cannot sign the admin into the ' \
                            'request it hands the controller. See "Declaring actions" in the README.'
 
+        CONSTRAINTS_ERROR = 'The route of %<action>s does not accept the request the engine built: one of its ' \
+                            'constraints refuses it, so nothing ran. Check config.actions.host and ' \
+                            'config.actions.sign_in'
+
         # Prepended to the controller of one dispatch only: the request carries no CSRF token.
         module Overrides
           private
@@ -49,9 +53,11 @@ module Administrate
 
         def dispatch
           route = @action.route!
+          request = ActionDispatch::Request.new(request_env(route))
+          raise InvalidArgumentError, format(CONSTRAINTS_ERROR, action: @action.name) unless route.accepts?(request)
+
           controller = route.controller_class.new
           controller.singleton_class.prepend(Overrides)
-          request = ActionDispatch::Request.new(request_env(route))
           controller.dispatch(route.action, request, controller.class.make_response!(request))
           controller
         end

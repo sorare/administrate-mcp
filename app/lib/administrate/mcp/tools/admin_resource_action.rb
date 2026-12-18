@@ -57,6 +57,29 @@ module Administrate
 
           private
 
+          def audited_arguments(args)
+            action = audited_action(args)
+            return args unless action && args[:params].is_a?(Hash)
+
+            args.merge(params: args[:params].to_h do |key, value|
+              [key, action.file_param?(key) ? file_summary(value) : value]
+            end)
+          end
+
+          def audited_action(args)
+            Actions.find!(Actions.entry!(args[:resource]), args[:action]) if args[:action].present?
+          rescue Administrate::MCP::Error
+            nil
+          end
+
+          def file_summary(value)
+            return value.map { |item| file_summary(item) } if value.is_a?(Array)
+            return { 'characters' => value.to_s.size } unless value.is_a?(Hash)
+
+            file = value.stringify_keys
+            { 'filename' => file['filename'], 'characters' => (file['content'] || file['base64']).to_s.size }
+          end
+
           def listing(admin, entry, record)
             actions = Actions.all(entry).select(&:callable?).select { |action| record.nil? || action.member? }
             {

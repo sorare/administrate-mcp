@@ -108,9 +108,13 @@ module Administrate
           Administrate::MCP.config.on_tool_call.call(
             tool_name: name_value,
             admin:,
-            arguments: args,
+            arguments: audited_arguments(args),
             scopes: server_context[:scopes] || []
           )
+        end
+
+        def audited_arguments(args)
+          args
         end
 
         def execute(admin:, **args)
