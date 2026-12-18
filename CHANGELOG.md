@@ -8,9 +8,10 @@ minor release may change behaviour a host depends on; the entry says so when it 
 
 ## [Unreleased]
 
-This release changes how dashboards declare actions and how clients call them, and must be released
-as 0.8.0. Every host that declares `mcp_action` has to update its declarations; see the migration
-note below.
+## [0.8.0] - 2026-12-18
+
+This release changes how dashboards declare actions and how clients call them. Every host that
+declares `mcp_action` has to update its declarations; see the migration note below.
 
 ### Changed
 
@@ -347,7 +348,8 @@ controller already does the work can drop `run` to go through the controller; se
   took the gem from git before 0.1.0 must reinstall its migrations rather than migrate
   incrementally.
 
-[Unreleased]: https://github.com/sorare/administrate-mcp/compare/v0.7.1...HEAD
+[Unreleased]: https://github.com/sorare/administrate-mcp/compare/v0.8.0...HEAD
+[0.8.0]: https://github.com/sorare/administrate-mcp/compare/v0.7.1...v0.8.0
 [0.7.1]: https://github.com/sorare/administrate-mcp/compare/v0.7.0...v0.7.1
 [0.7.0]: https://github.com/sorare/administrate-mcp/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/sorare/administrate-mcp/compare/v0.5.0...v0.6.0
