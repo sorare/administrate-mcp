@@ -16,6 +16,11 @@ minor release may change behaviour a host depends on; the entry says so when it 
 - A `missing_action` category for `report_mcp_improvement`, which the client sends unprompted
   when the person asks for an admin action no tool offers.
 
+### Fixed
+
+- An unstructured tool result no longer carries `"structuredContent": null` with `mcp` 1.13, which sends
+  the key whenever it is passed, even as nil.
+
 ## [0.7.0] - 2026-11-20
 
 ### Added
