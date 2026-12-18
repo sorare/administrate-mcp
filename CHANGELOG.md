@@ -8,6 +8,12 @@ minor release may change behaviour a host depends on; the entry says so when it 
 
 ## [Unreleased]
 
+### Added
+
+- `write_rejected` and `write_mismatch` categories for `report_mcp_improvement`, for a write tool
+  that refused a change the person needed, or that previewed or saved something other than what was
+  asked. The tool's description tells the client when to use them.
+
 ## [0.7.0] - 2026-11-20
 
 ### Added

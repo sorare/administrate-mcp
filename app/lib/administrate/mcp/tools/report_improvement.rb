@@ -10,7 +10,9 @@ module Administrate
         requires_roles
         description 'Report an improvement for the MCP server (misleading description, missing filter, ' \
                     'bad serialization, missing resource, etc.). Use missing_view when the person needed to ' \
-                    'browse, compare or act on a result and plain text was a poor fit for it.'
+                    'browse, compare or act on a result and plain text was a poor fit for it. Use ' \
+                    'write_rejected when a write tool refused a change the person needed, and write_mismatch ' \
+                    'when what it previewed or saved differed from what was asked.'
 
         input_schema(
           properties: {
