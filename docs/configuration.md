@@ -235,11 +235,48 @@ Write your own by answering three methods:
 
 ```ruby
 class MyAuthorization < Administrate::MCP::Authorization::Base
-  def authorize!(admin, record_or_class, action); end     # raise Administrate::MCP::UnauthorizedError
+  def authorize!(admin, record_or_class, action); end     # raise Administrate::MCP::UnauthorizedError, see Errors
   def authorized?(admin, record_or_class, action); end    # true / false
   def authorize_roles!(admin, roles); end                 # optional, inherited
 end
 ```
+
+## Errors
+
+An MCP client reads the HTTP status of a response before its body. It treats a 401 or a 403 as a
+broken sign-in: it stops, reports that the server is not responding, or asks the person to sign in
+again. So the engine answers 401 or 403 only when the credential itself is the problem, and every
+other refusal comes back as a tool error, HTTP 200 with `isError: true` and the message as its text,
+which the client shows and can act on.
+
+| What fails | HTTP | How it reaches the client |
+| --- | --- | --- |
+| No credential, an unknown, revoked or expired API key or OAuth token | 401 | `WWW-Authenticate` and `X-Auth-Error`, raised by authentication |
+| A credential without the scope a tool requires, such as `write` | 403 | JSON-RPC error `-32003`, `X-Auth-Error: forbidden` |
+| The tool's `requires_roles` (or `default_required_roles`), checked by `authorize_roles!` | 403 | Same as a missing scope, for now ([#11](https://github.com/sorare/administrate-mcp/issues/11)) |
+| A resource the admin may not list or read, an action whose predicate or adapter refuses it, a routed action whose controller refuses the admin | 200 | Tool error with the refusal message |
+| An unknown resource, record, action or parameter, a value of the wrong type, an action excluded from this environment | 200 | Tool error with the message, so the caller can correct the call |
+| Anything else a tool raises | 200 | Tool error `Internal error: <message>` |
+
+Three exceptions decide this, all under `Administrate::MCP`:
+
+- `UnauthorizedError`: the credential may not use the tool. Raised inside a tool, it is recorded on
+  the request and turns the whole response into a 403.
+- `ResourceForbiddenError`, a subclass of `UnauthorizedError`: the credential works for the tool, but
+  this admin may not reach this resource or run this action. It is a tool error.
+- `InvalidArgumentError`: the call itself is wrong. It is a tool error, with its message verbatim.
+
+An authorization adapter raises `UnauthorizedError` from `authorize!`, whatever the reason. The
+built-in tools that take a resource call the adapter and re-raise its refusal as a
+`ResourceForbiddenError`, keeping the adapter's message, so a refusal on one resource or one action
+never becomes a 403.
+
+A tool of your own (a `BaseTool` subclass in `tool_paths`) follows the same rule. Leave scopes and
+roles to `requires_scope` and `requires_roles`. For a refusal decided inside `execute`, raise
+`ResourceForbiddenError`, or rescue the adapter's `UnauthorizedError` and re-raise it as one. For a
+bad argument raise `InvalidArgumentError`, and return `error_response(message)` for any other
+failure the caller should see. Raise a plain `UnauthorizedError` only when the credential must not
+use the tool at all.
 
 ## Serializing your own field classes
 

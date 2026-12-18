@@ -6,7 +6,8 @@ module Administrate
       # Turns the params of a call into what an action receives. A file param becomes an
       # `ActionDispatch::Http::UploadedFile`, from the text of the file or from an object with a
       # `filename` and either `content` (text) or `base64` (binary). For an action routed through its
-      # controller, every other value is form-encoded, as a browser posts it: scalars become strings.
+      # controller, every other value is form-encoded, as a browser posts it: scalars become strings,
+      # and null the empty string of a cleared field.
       # `close` deletes the temporary files.
       class FormValues
         def initialize(action, params)
@@ -39,7 +40,7 @@ module Administrate
           case value
           when Hash then value.transform_values { |item| form_value(item) }
           when Array then value.map { |item| form_value(item) }
-          when nil then nil
+          when nil then ''
           else value.to_s
           end
         end

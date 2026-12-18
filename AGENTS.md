@@ -92,6 +92,13 @@ When a change depends on how the `mcp` gem behaves, read that gem's source for t
   foreign key on the admin column, and the only inflection (`mcp` to `MCP`) is registered on the
   engine's own autoloader.
 
+## Errors
+
+Only a credential problem (no or a bad token, a missing scope) answers HTTP 401 or 403: MCP clients
+read those as a broken sign-in. Any other refusal or bad argument inside a tool is a tool error:
+raise `ResourceForbiddenError` or `InvalidArgumentError`, never a plain `UnauthorizedError`. See
+[Errors](docs/configuration.md#errors).
+
 ## Security
 
 Report or discuss vulnerabilities as [SECURITY.md](SECURITY.md) describes, never in a public issue

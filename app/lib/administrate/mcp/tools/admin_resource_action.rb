@@ -9,6 +9,8 @@ module Administrate
       # dashboard declares is never run. See Administrate::MCP::Actions.
       class AdminResourceAction < BaseTool
         tool_name 'admin_resource_action'
+
+        RECORD_DEPENDENT_REASON = 'Depends on the record: preview it with an id to check.'
         description [
           'Run a custom admin action (a button, an upload or a batch action of the admin) on a record or on a',
           'resource, in two calls. Call it without action to list the actions the resource offers, with their',
@@ -84,10 +86,16 @@ module Administrate
             actions = Actions.all(entry).select(&:callable?).select { |action| record.nil? || action.member? }
             {
               resource: entry.model_class.name.underscore,
-              actions: actions.map do |action|
-                action.summary(allowed: action.allowed_for(admin, action.member? ? record : nil))
-              end
+              actions: actions.map { |action| action.summary(**allowance(admin, action, record)) }
             }
+          end
+
+          def allowance(admin, action, record)
+            { allowed: action.allowed_for(admin, action.member? ? record : nil) }
+          rescue Administrate::MCP::Error
+            raise
+          rescue StandardError
+            { allowed: nil, allowed_reason: RECORD_DEPENDENT_REASON }
           end
         end
       end

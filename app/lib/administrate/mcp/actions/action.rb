@@ -103,14 +103,15 @@ module Administrate
           params.dig(key.to_s, :filename) || "#{key}.txt"
         end
 
-        def summary(allowed:)
+        def summary(allowed:, allowed_reason: nil)
           {
             name:,
             description:,
             on: member? ? 'one record (give its id)' : 'the resource (no id)',
             reversible: reversible?,
             params: params_schema,
-            allowed:
+            allowed:,
+            **({ allowed_reason: } if allowed_reason)
           }
         end
 
@@ -124,8 +125,12 @@ module Administrate
         end
 
         def missing_params_error(values)
-          missing = params.select { |key, param| param[:required] && values[key].nil? }.keys
+          missing = params.select { |key, param| param[:required] && absent?(values, key, param) }.keys
           "#{missing.join(', ')}: missing" if missing.any?
+        end
+
+        def absent?(values, key, param)
+          param[:nullable] ? !values.key?(key) : values[key].nil?
         end
 
         def type_errors(values)
@@ -152,6 +157,10 @@ module Administrate
         end
 
         def type_description(param)
+          param[:nullable] ? "#{value_description(param)} or null" : value_description(param)
+        end
+
+        def value_description(param)
           return "an array of #{param.dig(:items, :type) || 'scalar'} values" if param[:type] == 'array'
 
           "#{%w[integer object].include?(param[:type]) ? 'an' : 'a'} #{param[:type]}"
@@ -171,13 +180,22 @@ module Administrate
 
           schema = param.slice(:type, :description, :enum).compact
           schema[:items] = property_schema(param[:items]) if param[:items]
+          schema = nullable_schema(schema) if param[:nullable]
           schema.merge(param[:schema] || {})
+        end
+
+        def nullable_schema(schema)
+          schema.merge(type: [schema[:type], 'null'], enum: schema[:enum] && [*schema[:enum], nil]).compact
         end
 
         def schema_errors(values)
           JSONSchemer.schema(params_schema.deep_stringify_keys)
-                     .validate(values.compact.deep_stringify_keys)
+                     .validate(given_values(values).deep_stringify_keys)
                      .pluck('error')
+        end
+
+        def given_values(values)
+          values.reject { |key, value| value.nil? && !params.dig(key, :nullable) }
         end
 
         def file_schema(description)

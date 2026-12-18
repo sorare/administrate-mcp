@@ -52,11 +52,16 @@ module Administrate
 
         def authorize!
           target = @action.authorization_target(@record)
-          return Administrate::MCP.config.authorization.authorize!(@admin, target, @action.predicate) unless
-            @action.routed?
+          return authorize_run!(target) unless @action.routed?
           return unless @action.allowed_for(@admin, @record) == false
 
-          raise UnauthorizedError, Authorization::Base.denial_message(@action.predicate, target_name(target))
+          raise ResourceForbiddenError, Authorization::Base.denial_message(@action.predicate, target_name(target))
+        end
+
+        def authorize_run!(target)
+          Administrate::MCP.config.authorization.authorize!(@admin, target, @action.predicate)
+        rescue UnauthorizedError => e
+          raise ResourceForbiddenError, e.message
         end
 
         def target_name(target)

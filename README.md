@@ -223,7 +223,9 @@ sections below.
 ## Configuration
 
 The full `Configuration` object, the settings table, the authorization adapters, and how to
-register, skip or reclassify a field class: [docs/configuration.md](docs/configuration.md).
+register, skip or reclassify a field class: [docs/configuration.md](docs/configuration.md). Which
+refusals answer HTTP 401 or 403 and which come back as a tool error, and what an adapter or a tool
+of your own raises: [Errors](docs/configuration.md#errors).
 
 ## Routes
 
@@ -312,6 +314,7 @@ uses in the controller, as for a form.
 | --- | --- |
 | `description:` | Shown to the client in the action's schema |
 | `optional: true` | The parameter may be left out; parameters are required by default |
+| `nullable: true` | The parameter takes `null`: its schema type becomes `[type, "null"]`, and an `enum:` includes `null`. A `run` block receives `nil`, and a routed action's controller an empty value, as a form posts a cleared field. A nullable parameter that is not `optional:` must still be given, as a value or `null`. Not for `:file` |
 | `enum:` | The values the parameter accepts; any other is refused |
 | `items:` | The type of an array's elements: `items: :string`, or `items: { type: :string, enum: %w[a b] }`. `items: :file` takes several files |
 | `filename:` | For a `:file` parameter, the file name given to a file sent as plain text (`<param>.txt` by default) |
@@ -328,6 +331,9 @@ and `preview_token`.
    runs on one record or on the resource, `reversible`, the JSON schema of its params, and
    `allowed`, what `config.authorization` says for this admin (`null` when it cannot tell, see
    [Authorization](#authorization)). With an `id`, it lists only the actions on one record.
+   Without an `id`, a member action's predicate gets the model class; a predicate that needs a
+   record and raises on the class is listed as `allowed: null` with an `allowed_reason`, and the
+   other actions are listed as usual. The preview, which takes the `id`, checks it on the record.
 2. **Preview.** With `action` and without `preview_token`, nothing runs. The tool checks the target
    (an `id` for a member action, none for a collection action), the params and the authorization,
    and answers what will run:
@@ -466,7 +472,8 @@ see [Returning data from an action](docs/dashboards.md#returning-data-from-an-ac
 - The caller needs the `write` scope: an API key with write access, or an OAuth token granted it.
 - An action with `run` is checked through `config.authorization` with its predicate, against the
   record for a member action, or against a new instance of the model for a collection action, as
-  Administrate does for `new` and `create`. A refusal is an error, at the preview and at the run.
+  Administrate does for `new` and `create`. A refusal is a tool error, at the preview and at the
+  run, never an HTTP 403: see [Errors](docs/configuration.md#errors).
 - A routed action is authorized by its controller. The engine checks the predicate itself only when
   the adapter can decide it: always with `Authorization::Permissive`, and with
   `Authorization::Pundit` when the policy defines the predicate, against the record or the model

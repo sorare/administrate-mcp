@@ -41,6 +41,16 @@ RSpec.describe Administrate::MCP::Actions do
       expect(declaration(description: 'Fix it.', pundit: :repair?).predicate).to eq(:repair?)
     end
 
+    it 'reads nullable: on a param' do
+      action = declaration(description: 'Fix it.') do
+        param :note, :string, nullable: true
+        param :tag, :string, nullable: false
+      end
+
+      expect(action.params).to eq('note' => { type: 'string', required: true, nullable: true },
+                                  'tag' => { type: 'string', required: true })
+    end
+
     it 'reads items given as a hash' do
       action = declaration(description: 'Fix it.') { param :sizes, :array, items: { type: :string, enum: %w[s m] } }
 
@@ -55,6 +65,9 @@ RSpec.describe Administrate::MCP::Actions do
       'uploads: on a routed action' => [{ description: 'x', uploads: [:picture] }, nil, /uploads: needs a run block/],
       'an unknown param type' => [{ description: 'x' }, proc { param :at, :date }, /param at has unknown type date/],
       'an unknown items type' => [{ description: 'x' }, proc { param :at, :array, items: :date }, /at items has/],
+      'a nullable file param' => [{ description: 'x' }, proc { param :f, :file, nullable: true }, /cannot be null/],
+      'a nullable: that is not a boolean' => [{ description: 'x' }, proc { param :a, :string, nullable: 'yes' },
+                                              /nullable: of param a must be true or false/],
       'a param declared twice' => [{ description: 'x' }, proc {
         param :a, :string
         param :a, :string

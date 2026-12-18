@@ -59,6 +59,33 @@ RSpec.describe Administrate::MCP::Tools::AdminResourceAction do
       expect(actions.find { |action| action[:name] == 'scrap' }).to include(allowed: nil)
     end
 
+    describe 'a member action whose predicate reads the record' do
+      before do
+        declare_action(GadgetDashboard, :publish, ->(**) { true })
+        Administrate::MCP.config.authorization = Class.new(Administrate::MCP::Authorization::Base) do
+          def authorized?(_admin, target, action) = action != :publish? || target.label != 'Dial'
+        end.new
+      end
+
+      it 'lists it as unknown without an id, and the other actions as usual' do
+        actions = call_action(resource: 'gadget').structured_content[:actions]
+
+        expect(actions.find { |action| action[:name] == 'publish' })
+          .to include(allowed: nil, allowed_reason: 'Depends on the record: preview it with an id to check.')
+        others = actions.reject { |action| action[:name] == 'publish' }
+        expect(others.map { |action| action.slice(:allowed, :allowed_reason) }).to all(eq(allowed: true))
+      end
+
+      it 'evaluates it against the record when an id is given' do
+        expect(call_action(resource: 'gadget', id: gadget.id).structured_content[:actions]
+                 .find { |action| action[:name] == 'publish' }).to include(allowed: false)
+        expect(text_of(call_action(resource: 'gadget', action: 'publish', id: gadget.id)))
+          .to eq('Not authorized to publish? Gadget')
+        expect(call_action(resource: 'gadget', action: 'publish', id: create(:gadget, label: 'Knob').id)
+                 .structured_content[:status]).to eq('preview')
+      end
+    end
+
     it 'lists none for a resource that declares none' do
       expect(call_action(resource: 'admin').structured_content).to eq(resource: 'admin', actions: [])
     end
@@ -148,6 +175,37 @@ RSpec.describe Administrate::MCP::Tools::AdminResourceAction do
         .to eq('count' => 2, 'lines' => [{ 'sku' => 'A' }])
     end
 
+    it 'publishes a nullable param as its type or null, and takes null for it' do
+      declare_action(GadgetDashboard, :tag, ->(**) { true }) do
+        param :color, :string, nullable: true, enum: %w[red blue]
+        param :sizes, :array, items: :integer, nullable: true, optional: true
+      end
+
+      listed = call_action(resource: 'gadget').structured_content[:actions].find { |action| action[:name] == 'tag' }
+      expect(listed[:params]).to include(
+        properties: {
+          'color' => { type: %w[string null], enum: ['red', 'blue', nil] },
+          'sizes' => { type: %w[array null], items: { type: 'integer' } }
+        },
+        required: %w[color]
+      )
+      expect(call_action(resource: 'gadget', action: 'tag', id: gadget.id, params: { color: nil, sizes: nil })
+               .structured_content).to include(status: 'preview', params: { 'color' => nil, 'sizes' => nil })
+    end
+
+    it 'still needs a required nullable param, and refuses another type for it' do
+      declare_action(GadgetDashboard, :tag, ->(**) { true }) { param :color, :string, nullable: true }
+
+      expect(text_of(call_action(resource: 'gadget', action: 'tag', id: gadget.id))).to eq('color: missing')
+      expect(text_of(call_action(resource: 'gadget', action: 'tag', id: gadget.id, params: { color: 3 })))
+        .to eq('color must be a string or null')
+    end
+
+    it 'still refuses null for a required param that is not nullable' do
+      expect(text_of(call_action(resource: 'gadget', action: 'relabel', id: gadget.id, params: { label: nil })))
+        .to eq('label: missing')
+    end
+
     it 'refuses a schema: that redefines what param declares' do
       expect { declare_action(GadgetDashboard, :restock) { param :count, :integer, schema: { type: 'string' } } }
         .to raise_error(ArgumentError, /redefines type/)
@@ -163,9 +221,24 @@ RSpec.describe Administrate::MCP::Tools::AdminResourceAction do
         def authorized?(*) = false
       end.new
 
+      server_context = { admin:, scopes: ['write'] }
+      response = described_class.call(server_context:, resource: 'gadget', action: 'relabel', id: gadget.id,
+                                      params: { label: 'New' })
+
+      expect(response).to be_error
+      expect(text_of(response)).to eq('Not authorized to relabel? Gadget')
+      expect(server_context[:authorization_errors]).to be_nil
+    end
+
+    it 'keeps the message of an adapter that says why it refuses' do
+      Administrate::MCP.config.authorization = Class.new(Administrate::MCP::Authorization::Base) do
+        def authorize!(*) = raise(Administrate::MCP::UnauthorizedError, 'Refused in this environment')
+      end.new
+
       response = call_action(resource: 'gadget', action: 'relabel', id: gadget.id, params: { label: 'New' })
 
-      expect(text_of(response)).to eq('Not authorized to relabel? Gadget')
+      expect(text_of(response)).to eq('Refused in this environment')
+      expect(gadget.reload.label).to eq('Dial')
     end
 
     it 'refuses a routed action the policy refuses, and leaves the rest to the controller' do
@@ -173,8 +246,12 @@ RSpec.describe Administrate::MCP::Tools::AdminResourceAction do
         def authorized?(_admin, _target, action) = action != :scrap?
       end.new
 
-      expect(text_of(call_action(resource: 'gadget', action: 'scrap', id: gadget.id)))
-        .to eq('Not authorized to scrap? Gadget')
+      server_context = { admin:, scopes: ['write'] }
+      response = described_class.call(server_context:, resource: 'gadget', action: 'scrap', id: gadget.id)
+
+      expect(response).to be_error
+      expect(text_of(response)).to eq('Not authorized to scrap? Gadget')
+      expect(server_context[:authorization_errors]).to be_nil
       expect(call_action(resource: 'gadget', action: 'lock', id: gadget.id).structured_content[:status])
         .to eq('preview')
     end
@@ -319,6 +396,23 @@ RSpec.describe Administrate::MCP::Tools::AdminResourceAction do
         .to eq([['Alpha', false, admin.id], ['Beta', false, admin.id], ['Gamma', true, admin.id]])
     end
 
+    it 'posts null as the empty value of a cleared field' do
+      declare_action(WidgetDashboard, :reindex) do
+        param :since, :string, nullable: true
+        param :scope, :object, optional: true
+      end
+      forms = []
+      Administrate::MCP.config.actions.sign_in = lambda do |env, signed_in|
+        forms << env['action_dispatch.request.request_parameters']
+        env['dummy.admin'] = signed_in
+      end
+
+      response = run_action(resource: 'widget', action: 'reindex', params: { since: nil, scope: { region: nil } })
+
+      expect(response.structured_content[:status]).to eq('done')
+      expect(forms).to eq([{ 'since' => '', 'scope' => { 'region' => '' } }])
+    end
+
     it 'refuses a file param that matches neither shape of a file, at the preview' do
       response = call_action(resource: 'widget', action: 'import', params: { file: { content: 'no filename' } })
 
@@ -346,9 +440,14 @@ RSpec.describe Administrate::MCP::Tools::AdminResourceAction do
     it 'reports a controller that refuses the admin as an authorization error' do
       Administrate::MCP.config.actions.sign_in = ->(_env, _admin) {}
 
-      response = run_action(resource: 'gadget', action: 'polish', id: gadget.id, params: { finish: 'matte' })
+      arguments = { resource: 'gadget', action: 'polish', id: gadget.id, params: { finish: 'matte' } }
+      server_context = { admin:, scopes: ['write'] }
+      response = described_class.call(server_context:, **arguments, preview_token: preview_token_for(**arguments))
 
+      expect(response).to be_error
       expect(text_of(response)).to eq('Your admin roles do not let you polish on gadget')
+      expect(server_context[:authorization_errors]).to be_nil
+      expect(gadget.reload.label).to eq('Dial')
     end
 
     it 'refuses to dispatch until the host says how to sign the admin in' do
@@ -464,6 +563,17 @@ RSpec.describe Administrate::MCP::Tools::AdminResourceAction do
       run_action(resource: 'gadget', action: 'count', id: gadget.id, params: { times: 2, tags: %w[a b] })
 
       expect(received).to eq([{ 'times' => 2, 'tags' => %w[a b] }])
+    end
+
+    it 'hands null to the block as nil' do
+      received = []
+      declare_action(GadgetDashboard, :tag, ->(params:, **) { received << params.to_h }) do
+        param :color, :string, nullable: true
+      end
+
+      run_action(resource: 'gadget', action: 'tag', id: gadget.id, params: { color: nil })
+
+      expect(received).to eq([{ 'color' => nil }])
     end
 
     it 'sends the data an ActionResult carries' do
