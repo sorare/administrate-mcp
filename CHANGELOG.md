@@ -8,6 +8,32 @@ minor release may change behaviour a host depends on; the entry says so when it 
 
 ## [Unreleased]
 
+### Added
+
+- `param ..., nullable: true` on `mcp_action`, for a parameter that takes `null`. Its schema type
+  becomes `[type, "null"]` (an `enum:` includes `null`), a `null` value passes the checks, a `run`
+  block receives `nil` and a routed action's controller an empty value. A nullable parameter that is
+  not `optional:` must still be given. `:file` parameters cannot be nullable.
+- An [Errors](docs/configuration.md#errors) section in the configuration docs: which failures answer
+  HTTP 401 or 403, which come back as a tool error, and which exception an authorization adapter or
+  a tool of the host raises for each.
+- A request spec that calls every built-in tool taking a resource with an adapter that refuses
+  everything, and expects a tool error rather than a 403.
+- The error rule in `AGENTS.md`, and a `CLAUDE.md` that points to it.
+
+### Fixed
+
+- An action the authorization adapter refuses, whose predicate is refused, or whose controller
+  refuses the admin now answers a tool error (HTTP 200, `isError: true`) with the same message, at the
+  preview and at the run, instead of an HTTP 403 with `X-Auth-Error: forbidden` on the whole
+  response. MCP clients read that 403 as a broken sign-in. A credential without the `write` scope
+  still answers 403.
+
+### Changed
+
+- A routed action's controller receives a `null` param value as an empty string, as a form posts a
+  cleared field, instead of `nil`.
+
 ## [0.8.0] - 2026-12-18
 
 This release changes how dashboards declare actions and how clients call them. Every host that
