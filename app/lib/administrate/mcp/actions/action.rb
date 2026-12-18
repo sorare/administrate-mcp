@@ -89,8 +89,9 @@ module Administrate
 
         def param_errors(values)
           values = values.to_h.transform_keys(&:to_s)
-          [unknown_params_error(values.keys - params_schema[:properties].keys), missing_params_error(values),
-           *type_errors(values), *enum_errors(values)].compact
+          errors = [unknown_params_error(values.keys - params_schema[:properties].keys), missing_params_error(values),
+                    *type_errors(values), *enum_errors(values)].compact
+          errors.presence || schema_errors(values)
         end
 
         def file_param?(key)
@@ -136,14 +137,15 @@ module Administrate
         end
 
         def of_type?(value, param)
-          return value.is_a?(Array) && value.all? { |item| item_of_type?(item, param[:items]) } if
+          return value.is_a?(Array) && value.all? { |item| item_of_type?(item, param[:items], param[:schema]) } if
             param[:type] == 'array'
           return value.is_a?(Hash) if param[:type] == 'object'
 
           SCALAR_TYPES.fetch(param[:type], []).any? { |type| value.is_a?(type) }
         end
 
-        def item_of_type?(item, items)
+        def item_of_type?(item, items, schema = nil)
+          return true if items.nil? && schema&.key?(:items)
           return SCALAR_TYPES.values.flatten.any? { |type| item.is_a?(type) } if items.nil?
 
           items[:type] == 'file' || of_type?(item, items)
@@ -169,7 +171,13 @@ module Administrate
 
           schema = param.slice(:type, :description, :enum).compact
           schema[:items] = property_schema(param[:items]) if param[:items]
-          schema
+          schema.merge(param[:schema] || {})
+        end
+
+        def schema_errors(values)
+          JSONSchemer.schema(params_schema.deep_stringify_keys)
+                     .validate(values.compact.deep_stringify_keys)
+                     .pluck('error')
         end
 
         def file_schema(description)

@@ -77,6 +77,8 @@ controller already does the work can drop `run` to go through the controller; se
   process keeps for itself (`MemoryStore`, `FileStore`) outside development and test.
 - A param value of another type than its declaration is refused, an object included. An `:object`
   param takes a JSON object, form-encoded as nested fields for a routed action.
+- `param` takes `schema:`, more JSON Schema for the parameter (bounds, formats, an object's
+  properties, an array's objects), published to the client and enforced before anything runs.
 - A routed action's route constraints are checked before its controller runs, and an action two
   controllers of the dashboard route is refused until `controller:` names one.
 - A routed action that answers a 4xx or 5xx status spends its `preview_token`, since the controller

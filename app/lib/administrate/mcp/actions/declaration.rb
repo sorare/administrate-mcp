@@ -21,6 +21,8 @@ module Administrate
 
         attr_reader :name, :params, :reversible, :uploads, :excluded_envs, :controller, :runner
 
+        SCHEMA_KEYS_FROM_OPTIONS = %i[type description enum].freeze
+
         def initialize(name, reversible:, description: nil, on: nil, predicate: nil, pundit: nil, uploads: false,
                        excluded_envs: [], controller: nil, &block)
           @name = name.to_s
@@ -42,14 +44,14 @@ module Administrate
           @description = text.to_s.strip
         end
 
-        def add_param(name, type, description: nil, optional: false, enum: nil, items: nil, filename: nil)
+        def add_param(name, type, description: nil, optional: false, enum: nil, items: nil, filename: nil, schema: nil)
           key = name.to_s
           raise ArgumentError, "#{@name}: param #{key} is declared twice" if @params.key?(key)
           raise ArgumentError, "#{@name}: reserved param name #{key}" if RESERVED_PARAMS.include?(key)
 
           @params[key] = {
             type: param_type!(key, type), description:, required: !optional, enum: enum&.map(&:to_s),
-            items: items && item_spec!(key, items), filename:
+            items: items && item_spec!(key, items), filename:, schema: schema && extra_schema!(key, schema, items)
           }.compact
         end
 
@@ -88,6 +90,17 @@ module Administrate
         def validate_routed!
           raise ArgumentError, "#{@name}: on: is read from the routes of an action without run" if @on
           raise ArgumentError, "#{@name}: uploads: needs a run block; declare a file param instead" if @uploads.present?
+        end
+
+        def extra_schema!(key, schema, items)
+          raise ArgumentError, "#{@name}: schema: of param #{key} must be a Hash" unless schema.is_a?(Hash)
+
+          schema = schema.deep_symbolize_keys
+          taken = SCHEMA_KEYS_FROM_OPTIONS & schema.keys
+          taken << :items if items && schema.key?(:items)
+          return schema if taken.empty?
+
+          raise ArgumentError, "#{@name}: schema: of param #{key} redefines #{taken.join(', ')}, which param declares"
         end
 
         def param_type!(key, type)

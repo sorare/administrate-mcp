@@ -315,6 +315,7 @@ uses in the controller, as for a form.
 | `enum:` | The values the parameter accepts; any other is refused |
 | `items:` | The type of an array's elements: `items: :string`, or `items: { type: :string, enum: %w[a b] }`. `items: :file` takes several files |
 | `filename:` | For a `:file` parameter, the file name given to a file sent as plain text (`<param>.txt` by default) |
+| `schema:` | More JSON Schema for the parameter, such as `{ minimum: 1 }`, `{ format: 'date-time' }`, `{ maxItems: 2 }` or an object's `properties`. It is published to the client and enforced: a value it rejects is refused before anything runs. It cannot redefine the `type`, `description` or `enum` the declaration gives, nor `items` when `items:` is given; `schema: { items: ... }` lets an array hold objects |
 
 `id` and `admin` are reserved and cannot name a parameter.
 

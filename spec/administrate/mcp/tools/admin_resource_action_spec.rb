@@ -128,6 +128,31 @@ RSpec.describe Administrate::MCP::Tools::AdminResourceAction do
         .to eq('settings must be an object')
     end
 
+    it 'publishes the schema: of a param and refuses a value it rejects, nested values included' do
+      runner = ->(params:, **) { Administrate::MCP::ActionResult.success(data: params) }
+      declare_action(GadgetDashboard, :restock, runner) do
+        param :count, :integer, schema: { minimum: 1 }
+        param :lines, :array, optional: true,
+                              schema: { maxItems: 2, items: { type: 'object', properties: { sku: { type: 'string' } },
+                                                              required: %w[sku] } }
+      end
+
+      listed = call_action(resource: 'gadget').structured_content[:actions].find { |action| action[:name] == 'restock' }
+      expect(listed.dig(:params, :properties, 'count')).to eq(type: 'integer', minimum: 1)
+      expect(text_of(call_action(resource: 'gadget', action: 'restock', id: gadget.id, params: { count: 0 })))
+        .to include('/count')
+      expect(text_of(call_action(resource: 'gadget', action: 'restock', id: gadget.id,
+                                 params: { count: 1, lines: [{ qty: 1 }] }))).to include('sku')
+      expect(run_action(resource: 'gadget', action: 'restock', id: gadget.id,
+                        params: { count: 2, lines: [{ sku: 'A' }] }).structured_content[:data])
+        .to eq('count' => 2, 'lines' => [{ 'sku' => 'A' }])
+    end
+
+    it 'refuses a schema: that redefines what param declares' do
+      expect { declare_action(GadgetDashboard, :restock) { param :count, :integer, schema: { type: 'string' } } }
+        .to raise_error(ArgumentError, /redefines type/)
+    end
+
     it 'refuses an action the dashboard does not declare' do
       expect(text_of(call_action(resource: 'gadget', action: 'destroy', id: gadget.id)))
         .to include('The action "destroy" of gadget is not available through the MCP')
@@ -294,11 +319,10 @@ RSpec.describe Administrate::MCP::Tools::AdminResourceAction do
         .to eq([['Alpha', false, admin.id], ['Beta', false, admin.id], ['Gamma', true, admin.id]])
     end
 
-    it 'refuses a file param it cannot read' do
-      arguments = { resource: 'widget', action: 'import', params: { file: { content: 'no filename' } } }
+    it 'refuses a file param that matches neither shape of a file, at the preview' do
+      response = call_action(resource: 'widget', action: 'import', params: { file: { content: 'no filename' } })
 
-      expect(text_of(call_action(**arguments, preview_token: preview_token_for(**arguments))))
-        .to include('file: give the text of the file')
+      expect(text_of(response)).to include('/file', 'filename')
     end
 
     it 'returns the file a controller sends' do

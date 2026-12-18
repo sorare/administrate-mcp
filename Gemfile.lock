@@ -3,6 +3,7 @@ PATH
   specs:
     administrate-mcp (0.7.1)
       administrate (>= 1.0.0.beta3, < 2)
+      json_schemer (>= 2.4)
       jwt (>= 2.7)
       mcp (~> 1.10)
       rails (>= 8.1)
