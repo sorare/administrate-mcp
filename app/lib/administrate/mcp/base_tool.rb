@@ -122,11 +122,8 @@ module Administrate
         end
 
         def json_response(data, structured: false, meta: nil)
-          ::MCP::Tool::Response.new(
-            [{ type: 'text', text: data.to_json }],
-            structured_content: (data if structured),
-            meta:
-          )
+          structured_content = structured ? { structured_content: data } : {}
+          ::MCP::Tool::Response.new([{ type: 'text', text: data.to_json }], **structured_content, meta:)
         end
 
         def resolve_tool_view(view)

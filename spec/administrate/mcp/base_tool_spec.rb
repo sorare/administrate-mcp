@@ -141,5 +141,11 @@ RSpec.describe Administrate::MCP::BaseTool do
 
       expect(JSON.parse(result.content.first[:text])).to eq('key' => 'value')
     end
+
+    it 'leaves structured content out of an unstructured response' do
+      result = json_tool.call(placeholder: 'test', server_context:)
+
+      expect(result.to_h).not_to have_key(:structuredContent)
+    end
   end
 end
