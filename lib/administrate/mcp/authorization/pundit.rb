@@ -21,6 +21,12 @@ module Administrate
           false
         end
 
+        def defines?(admin, record_or_class, action)
+          policy_for(admin, record_or_class).respond_to?(action)
+        rescue ::Pundit::NotDefinedError
+          false
+        end
+
         private
 
         def policy_for(admin, record_or_class)

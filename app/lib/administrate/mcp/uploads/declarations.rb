@@ -3,9 +3,9 @@
 module Administrate
   module MCP
     module Uploads
-      # How an `mcp_action` declares uploads: which attachment attributes take an
+      # How an `mcp_action` with `run` declares uploads: which attachment attributes take an
       # `<attribute>_upload_id`, the schema of those params, and turning them into attachment
-      # values before the action's block runs.
+      # values before the action's `run` block runs.
       module Declarations
         RULE_KEYS = %i[content_types max_size].freeze
 
@@ -18,10 +18,6 @@ module Administrate
             uploads.to_h do |attribute, rules|
               [attribute.to_sym, validate_rules!("#{action_name}: uploads: #{attribute}", rules)]
             end
-          end
-
-          def any?(action_tools)
-            config.enabled && action_tools.any? { |tool| tool.definition.uploads.any? }
           end
 
           def action_attributes(dashboard_class, action_name, declared)
@@ -50,12 +46,12 @@ module Administrate
           end
 
           def resolve_params(definition, admin, params)
-            tool = Actions.tool_name(definition)
             definition.uploads.each_key.with_object(params.dup) do |attribute, resolved|
               upload_id = resolved.delete(param_name(attribute))
               next if upload_id.blank?
 
-              resolved[attribute] = Uploads.resolve(admin:, upload_id:, tool:, attribute: attribute.to_s,
+              resolved[attribute] = Uploads.resolve(admin:, upload_id:, action: definition.key,
+                                                    attribute: attribute.to_s,
                                                     rules: Uploads.rules_for(definition, attribute))
             end
           end

@@ -2,7 +2,7 @@
 
 RSpec.describe Administrate::MCP::Tools::UploadsPrepare do
   let(:admin) { create(:admin, :full_access) }
-  let(:arguments) { { tool: 'widget_create_draft', attribute: 'picture', files: { 'logo.png': 1024 } } }
+  let(:arguments) { { resource: 'widget', action: 'create_draft', attribute: 'picture', files: { 'logo.png': 1024 } } }
 
   def tool_names(scopes: ['write'])
     Administrate::MCP::ServerBuilder.discover_tools({ admin:, scopes: }).map(&:name_value)
@@ -17,14 +17,6 @@ RSpec.describe Administrate::MCP::Tools::UploadsPrepare do
 
     it 'is published to a caller with an action that accepts uploads' do
       expect(tool_names).to include('uploads_prepare')
-    end
-
-    it 'works out the caller\'s action tools once per server build' do
-      allow(Administrate::MCP::Actions).to receive(:tools_for).and_call_original
-
-      tool_names
-
-      expect(Administrate::MCP::Actions).to have_received(:tools_for).once
     end
 
     it 'is not published to a caller without such an action' do

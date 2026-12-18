@@ -22,7 +22,7 @@ full result, including a `_meta` entry the host keeps out of the model's context
 
 | View | URI | Tools | What it does |
 | --- | --- | --- | --- |
-| Resource | `ui://<server-name>/resource` | `admin_resource_list`, `admin_resource_show`, every `mcp_action` | A table of records with paging, sorting and search, a record page, and links that follow `belongs_to` and `has_many` associations to other registered resources. For an action, a confirmation, the data the action returned, and the record it saved |
+| Resource | `ui://<server-name>/resource` | `admin_resource_list`, `admin_resource_show`, `admin_resource_action` | A table of records with paging, sorting and search, a record page, and links that follow `belongs_to` and `has_many` associations to other registered resources. For an action, its preview, then its outcome, the data it returned and the record it saved |
 | Sidekiq | `ui://<server-name>/sidekiq` | `sidekiq_stats`, `sidekiq_retries` | Counts per job class and per queue, the first page of retries, and a refresh button |
 
 `<server-name>` is `config.server_name` with underscores turned into dashes.
@@ -36,8 +36,9 @@ ordinary `tools/call` requests the client makes on the view's behalf, so they go
 authentication, authorization and `on_tool_call` audit as a call the model makes. A client that does
 not proxy tool calls gets a read-only table whose rows open the record's admin page.
 
-An `mcp_action` renders in the resource view unless it declares `view:`. The view shows the
-action's outcome and the data it returned, then loads the record whose `id` the answer carries with
+`admin_resource_action` renders in the resource view. A listing shows the resource's actions, a
+preview shows what will run and on which record, and a run shows the action's outcome, its messages,
+the page or file it answered and the data it returned, then loads the record the answer carries with
 `admin_resource_show`, so an uploaded picture or a computed field is on screen right after the write.
 A failed action shows its error message.
 
@@ -86,16 +87,12 @@ end
 The view's name, used in its URI, is the class name without `View`, underscored (`review_queue`);
 `view_name 'queue'` overrides it.
 
-Link a tool to it with `tool_view`, or an action with `view:`:
+Link a tool to it with `tool_view`:
 
 ```ruby
 class ReviewQueueTool < Administrate::MCP::BaseTool
   tool_name 'review_queue'
   tool_view ReviewQueueView
-end
-
-mcp_action :approve, description: 'Approve a review.', view: 'ReviewQueueView' do |record:, **|
-  record.approve!
 end
 ```
 

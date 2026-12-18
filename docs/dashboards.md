@@ -12,23 +12,15 @@ class OrderDashboard < Administrate::BaseDashboard
     for_country: ->(scope, code) { scope.where(country: code) }
   }.freeze
 
-  mcp_action :refund,
-             description: 'Refund an order.',
-             params: { reason: { type: 'string', description: 'Why the order is being refunded.' } } do |record:, admin:, params:|
-    Orders::Refund.call!(order: record, admin:, reason: params[:reason])
-  end
-
-  mcp_action :import,
-             on: :collection,
-             destructive: false,
-             description: 'Import an order from a marketplace.',
-             params: { reference: 'The marketplace order reference.' } do |admin:, params:|
-    Orders::Import.call!(reference: params[:reference], admin:).order
+  mcp_action :refund, reversible: false do
+    description 'Refund the order to the card it was paid with.'
+    param :reason, :string, description: 'Why the order is being refunded.'
   end
 end
 ```
 
-Every `MCP_` constant and `COLLECTION_FILTERS` is read off the dashboard itself, never inherited, so
+Every `MCP_` constant, `COLLECTION_FILTERS`, `mcp_action` and `mcp_excluded_action` is read off the
+dashboard itself, never inherited, so
 a constant of the same name defined at the top level of your application, or on a shared dashboard
 base class, is not applied to every resource. A subclass that wants one declares it.
 
@@ -41,71 +33,47 @@ base class, is not applied to every resource. A subclass that wants one declares
   `scoped_resource`.
 - `COLLECTION_FILTERS` are published as filters; a one-argument lambda is a boolean filter, a
   two-argument one takes a value. Foreign key columns are filterable without being declared.
-- `mcp_action` publishes one tool per declaration, named `<resource>_<action>` (`order_refund`). It
-  requires the OAuth `write` scope, and the authorization predicate (`refund?` for `:refund` by
-  default, or `predicate:`, also spelled `pundit:`), checked through `config.authorization`. Every
-  call is reported to `config.on_tool_call`.
-  - The input schema lists `params` and closes the object (`additionalProperties: false`), so an
-    argument that is not declared is refused before the action runs, and the block only ever sees
-    declared params.
-  - The block's result decides the answer. A result answering `success? == false` is an error, with
-    the result's `error` as the message when it has one. An Active Record object that was never
-    saved or has errors is an error too, with its validation messages. So is `false`, the result of
-    a failed `update` or of a `destroy` a callback aborted; for a member action the message is the
-    loaded record's validation messages when it has any. Anything else is a success, including a
-    record the block destroyed. To send data back with the answer, return an
-    `Administrate::MCP::ActionResult`; see [Returning data from an action](#returning-data-from-an-action).
-  - The tool is announced as destructive unless the declaration says `destructive: false`. Clients
-    may ask for confirmation before running a destructive tool, so set it on actions that only add
-    or prepare something.
-  - A member action (`on: :member`, the default) takes an `id` (or slug), loads the record and checks
-    the predicate against it. The block receives `record:`, `admin:` and `params:`. The response
-    echoes the `id` the caller passed.
-  - A collection action (`on: :collection`) takes no `id` and loads nothing, so it suits creating a
-    record or preparing something that is not a record yet. The predicate is checked against a new
-    instance of the model, as Administrate does for `new` and `create`, both when the tool list is
-    built and on every call; a creating action usually declares `predicate: :create?`. The block
-    receives `admin:` and `params:`, and owns any scoping of what it creates, such as a tenant,
-    since no record lookup does it. The response carries the primary key of the record the block
-    returns, so return the created record for the client to act on it; a block that returns
-    something else gets a response without `id`.
-  - `uploads:` (`true`, a list of attachment attributes, or per-attribute `content_types:` and
-    `max_size:`) adds an optional `<attribute>_upload_id` param for each of them, and the block
-    receives the uploaded file as `params[:<attribute>]`. See [Presigned uploads](uploads.md).
-  - Once `config.tool_views` is on, an MCP Apps client renders the action's result in the resource
-    view: the outcome, the returned data and the saved record. `view:` (an
-    `Administrate::MCP::ToolView` subclass or its name) picks another view. See
-    [Tool views](tool-views.md).
+- `mcp_action` declares a custom admin action the client may run through `admin_resource_action`,
+  and `mcp_excluded_action` records one kept out on purpose. Both are described in
+  [Declaring actions](../README.md#declaring-actions).
 
 ## Returning data from an action
 
-An action answers `{ status, model, id, action }` by default, as JSON text and, identically, as the
-result's `structuredContent`. When the client needs more than that, such as what an import created
-and what it skipped, the block returns an `Administrate::MCP::ActionResult` and the answer gains a
-`data` key:
+An action with a `run` block answers `{ status, resource, action, record }` by default, as JSON text
+and, identically, as the result's `structuredContent`. When the client needs more than that, such as
+what an import created and what it skipped, the block returns an `Administrate::MCP::ActionResult`
+and the answer gains a `data` key:
 
 ```ruby
-mcp_action :import_batch,
-           on: :collection,
-           description: 'Import orders from a marketplace export.',
-           params: { references: { type: 'array', items: { type: 'string' } } } do |admin:, params:|
-  report = Orders::ImportBatch.call!(references: params[:references], admin:)
-  next Administrate::MCP::ActionResult.failure('No order matched', data: { unknown: report.unknown }) if report.empty?
+mcp_action :import_batch, on: :collection, predicate: :create?, reversible: true do
+  description 'Import orders from a marketplace export.'
+  param :references, :array, items: :string, description: 'The marketplace order references.'
+  run do |admin:, params:|
+    report = Orders::ImportBatch.call!(references: params[:references], admin:)
+    next Administrate::MCP::ActionResult.failure('No order matched', data: { unknown: report.unknown }) if report.empty?
 
-  Administrate::MCP::ActionResult.success(record: report.batch,
-                                          data: { created: report.created.size, unknown: report.unknown })
+    Administrate::MCP::ActionResult.success(record: report.batch,
+                                            data: { created: report.created.size, unknown: report.unknown })
+  end
 end
 ```
 
 ```json
-{ "status": "ok", "model": "order", "id": 42, "action": "import_batch", "data": { "created": 3, "unknown": ["X-9"] } }
+{
+  "status": "done",
+  "resource": "order",
+  "action": "import_batch",
+  "record": { "id": 42, "name": "Import batch #42" },
+  "data": { "created": 3, "unknown": ["X-9"] }
+}
 ```
 
 - `ActionResult.success(record:, data:)`: `record` is optional and is checked as if the block had
   returned it, so an unsaved or invalid record is still an error, and a collection action still
-  answers its `id`.
+  answers it as `record`.
 - `ActionResult.failure(message, data:)` is an error with `message`, or `<action> failed` without
-  one. The error's first content block stays the message alone. When there is data, a second block
+  one, inside a sentence telling the client the preview token is spent and the action may have done
+  part of its work. The error's first content block stays that sentence alone. When there is data, a second block
   carries `{ "error": message, "data": … }` as JSON, and the result's `structuredContent` carries the
   same object, so clients that only read the content still see the data.
 - These two are the only constructors. Any result object that answers `mcp_data` with a Hash works

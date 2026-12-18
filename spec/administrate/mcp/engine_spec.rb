@@ -29,7 +29,7 @@ RSpec.describe Administrate::MCP::Engine do
   end
 
   it 'adds the dashboard DSL to every dashboard' do
-    expect(Administrate::BaseDashboard).to respond_to(:mcp_action)
-    expect(Administrate::BaseDashboard.mcp_action_specs).to eq([])
+    expect(Administrate::BaseDashboard).to respond_to(:mcp_action, :mcp_excluded_action)
+    expect(Administrate::BaseDashboard.mcp_actions).to eq({})
   end
 end

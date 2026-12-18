@@ -90,10 +90,25 @@ RSpec.describe Administrate::MCP::ServerBuilder do
       expect(names).not_to include('report_mcp_improvement')
     end
 
-    it 'adds the generated action tools once the write scope is granted' do
+    it 'adds admin_resource_action, and no tool per action, once the write scope is granted' do
       names = described_class.discover_tools({ admin:, scopes: ['write'] }).map(&:name_value)
 
-      expect(names).to include('gadget_relabel')
+      expect(names).to include('admin_resource_action')
+      expect(names).not_to include('gadget_relabel', 'widget_create_draft')
+    end
+
+    it 'leaves admin_resource_action out without the write scope' do
+      names = described_class.discover_tools({ admin:, scopes: [] }).map(&:name_value)
+
+      expect(names).not_to include('admin_resource_action')
+    end
+
+    it 'leaves admin_resource_action out when no dashboard declares an action' do
+      allow(Administrate::MCP::Actions).to receive(:any?).and_return(false)
+
+      names = described_class.discover_tools({ admin:, scopes: ['write'] }).map(&:name_value)
+
+      expect(names).not_to include('admin_resource_action')
     end
   end
 end

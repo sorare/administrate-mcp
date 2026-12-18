@@ -2,7 +2,7 @@
 
 module Administrate
   module MCP
-    # What an `mcp_action` block may return to send data back to the client. `record` goes through
+    # What the `run` block of an `mcp_action` may return to send data back to the client. `record` goes through
     # the same checks as a record returned directly, and gives a collection action its `id`; `data`
     # is answered as `mcp_data`, which the engine adds to the response under `data`, or to the error
     # of a failure. Any result object that answers `mcp_data` works the same way.

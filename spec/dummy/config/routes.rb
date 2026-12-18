@@ -16,6 +16,23 @@ Rails.application.routes.draw do
     resources :administrate_mcp_api_keys, only: %i[index show new create destroy]
     resources :writable_administrate_mcp_api_keys, only: %i[index create]
     resources :administrate_mcp_feedbacks, only: %i[index show edit update]
+    resources :gadgets, only: [] do
+      member do
+        post :polish
+        post :scrap
+        post :lock
+        post :seal, constraints: ->(request) { request.remote_ip == '10.0.0.1' }
+      end
+    end
+    resources :widgets, only: [] do
+      collection do
+        post :import
+        post :export
+        post :purge_all
+        post :reindex
+      end
+      member { post :audit }
+    end
   end
 
   namespace :admin do

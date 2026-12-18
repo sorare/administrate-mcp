@@ -20,6 +20,10 @@ RSpec.describe 'authorization adapters' do
       )
     end
 
+    it 'answers that it decides every predicate' do
+      expect(adapter.defines?(admin, widget, :polish?)).to be(true)
+    end
+
     it 'ignores roles when none are required' do
       expect { adapter.authorize_roles!(Object.new, []) }.not_to raise_error
     end
@@ -71,6 +75,12 @@ RSpec.describe 'authorization adapters' do
 
     it 'reports a missing policy as unauthorized rather than raising' do
       expect(adapter.authorized?(admin, Gadget, :index?)).to be(false)
+    end
+
+    it 'tells whether the policy has a predicate at all' do
+      expect(adapter.defines?(admin, widget, :destroy?)).to be(true)
+      expect(adapter.defines?(admin, widget, :polish?)).to be(false)
+      expect(adapter.defines?(admin, Gadget, :index?)).to be(false)
     end
   end
 end

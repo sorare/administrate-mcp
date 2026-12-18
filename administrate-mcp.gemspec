@@ -24,6 +24,8 @@ Gem::Specification.new do |spec|
 
   # FastSearch subclasses Administrate::Search and uses methods that class treats as internal.
   spec.add_dependency 'administrate', '>= 1.0.0.beta3', '< 2'
+  # Validating action params against their JSON Schema.
+  spec.add_dependency 'json_schemer', '>= 2.4'
   # Verifying the Cloudflare Access assertion; only CloudflareAccess uses it.
   spec.add_dependency 'jwt', '>= 2.7'
   spec.add_dependency 'mcp', '~> 1.10'

@@ -4,7 +4,7 @@ module Administrate
   module MCP
     # The files an admin was handed presigned upload URLs for. Each entry of `files` holds the
     # upload_id given to the client, the storage key, the declared filename, content type and size,
-    # the action tool and attribute it was prepared for, and, once resolved, the checked value.
+    # the action (`<resource>#<action>`) and attribute it was prepared for, and, once resolved, the checked value.
     class UploadBatch < ApplicationRecord
       self.table_name = 'administrate_mcp_upload_batches'
 

@@ -55,9 +55,9 @@ RSpec.shared_context 'with presignable storage' do
     stored_objects["cache/#{key}"] = body
   end
 
-  def prepare_upload(files = { 'logo.png' => 1024 }, admin: self.admin, tool: 'widget_create_draft',
-                     attribute: 'picture', scopes: ['write'])
-    Administrate::MCP::Uploads.prepare(admin:, scopes:, tool:, attribute:, files:)
+  def prepare_upload(files = { 'logo.png' => 1024 }, admin: self.admin, resource: 'widget', action: 'create_draft',
+                     attribute: 'picture')
+    Administrate::MCP::Uploads.prepare(admin:, resource:, action:, attribute:, files:)
   end
 
   def upload_png(**)

@@ -8,6 +8,96 @@ minor release may change behaviour a host depends on; the entry says so when it 
 
 ## [Unreleased]
 
+This release changes how dashboards declare actions and how clients call them, and must be released
+as 0.8.0. Every host that declares `mcp_action` has to update its declarations; see the migration
+note below.
+
+### Changed
+
+- **Breaking:** every `mcp_action` is served by one tool, `admin_resource_action`, instead of one
+  tool per action named `<resource>_<action>`. The client lists a resource's actions, previews one,
+  which runs nothing and answers a single-use `preview_token` bound to the exact arguments and valid
+  30 minutes, then runs it with that token after the person's explicit yes. The tool is published to
+  callers granted the `write` scope once a dashboard declares an action. Clients that called the
+  per-action tools must call `admin_resource_action` instead; the built-in tools keep their names.
+- **Breaking:** `mcp_action` takes a block of declarations: `description`, `param` and, for an
+  action that runs Ruby, `run`. Without `run`, the action goes through the admin controller action
+  of the same name, dispatched in-process with the admin signed in, and its flash, status, file or
+  page is the answer. `reversible:` is required. The `description:`, `params:`, `destructive:`,
+  `scope:` and `view:` options are removed: use `description`, `param` and `reversible:`, and the
+  resource view renders every action.
+- **Breaking:** an action's answer is `{ status: "done", resource, action, record: { id, name } }`,
+  plus `messages`, `redirected_to`, `file`, `page` or `data`, instead of `{ status: "ok", model, id, action }`. A
+  failure's message is wrapped in a sentence telling the client the token is spent.
+- **Breaking:** `uploads_prepare` takes the action's `resource` and `action` instead of its tool
+  name.
+- `mcp_action` declarations are no longer inherited by a subclass dashboard, like the `MCP_`
+  constants.
+
+### Migration
+
+An action declared with keyword options and a block taking `record:`, `admin:` and `params:`:
+
+```ruby
+mcp_action :refund, description: 'Refund an order.', destructive: true,
+                    params: { reason: { type: 'string', description: 'Why.' } } do |record:, admin:, params:|
+  Orders::Refund.call!(order: record, admin:, reason: params[:reason])
+end
+```
+
+becomes a block that declares its description and params and wraps the code in `run`:
+
+```ruby
+mcp_action :refund, reversible: false do
+  description 'Refund an order.'
+  param :reason, :string, description: 'Why.'
+  run do |record:, admin:, params:|
+    Orders::Refund.call!(order: record, admin:, reason: params[:reason])
+  end
+end
+```
+
+`reversible:` is the opposite of the old `destructive:`, and is required. An action whose admin
+controller already does the work can drop `run` to go through the controller; set
+`config.actions.sign_in` for it. See [Declaring actions](README.md#declaring-actions).
+
+### Added
+
+- Routed actions: an `mcp_action` without `run` runs its own admin controller action, with params
+  form-encoded as a browser posts them, file params as uploaded files, and
+  `request.env['administrate_mcp.action']` set. `flash[:alert]` or `flash[:error]` is a failure,
+  `flash[:notice]` or `flash[:success]` is done, a 4xx or 5xx status is a refusal, and a sent file
+  or a rendered page is returned to the client.
+- `param` types `string`, `integer`, `number`, `boolean`, `array` and `file`, with `enum:`, `items:`,
+  `optional:` and `filename:`. A file param takes the text of the file or
+  `{ filename, content | base64 }`.
+- `excluded_envs:` keeps an action out of the listing and refuses it in the named environments.
+- A token store that does not keep the claim on a `preview_token`, such as `ActiveSupport::Cache::NullStore`,
+  fails the run with a configuration error instead of letting the token run again. So does a store each
+  process keeps for itself (`MemoryStore`, `FileStore`) outside development and test.
+- A param value of another type than its declaration is refused, an object included. An `:object`
+  param takes a JSON object, form-encoded as nested fields for a routed action.
+- `param` takes `schema:`, more JSON Schema for the parameter (bounds, formats, an object's
+  properties, an array's objects), published to the client and enforced before anything runs.
+- A routed action's route constraints are checked before its controller runs, and an action two
+  controllers of the dashboard route is refused until `controller:` names one.
+- A routed action that answers a 4xx or 5xx status spends its `preview_token`, since the controller
+  may have done part of its work before answering.
+- A `run` block's record is looked up in the resource's `MCP_BASE_SCOPE`.
+- File params reach `on_tool_call` as their filename and size, not their content.
+- `mcp_excluded_action name, reason:` records a custom route kept out of the MCP on purpose.
+- `Administrate::MCP::Actions::Coverage`, for a host spec that fails when a custom admin route is
+  neither declared nor excluded, with a baseline of routes still undecided.
+- `config.actions`: `sign_in`, `host`, `token_store`, `environment` and `preview_ttl`.
+- `Authorization::Base#defines?`, which tells whether an adapter decides a predicate; the Pundit
+  adapter answers whether the policy defines it.
+
+- `write_rejected` and `write_mismatch` categories for `report_mcp_improvement`, for a write tool
+  that refused a change the person needed, or that previewed or saved something other than what was
+  asked. The tool's description tells the client when to use them.
+- A `missing_action` category for `report_mcp_improvement`, which the client sends unprompted
+  when the person asks for an admin action no tool offers.
+
 ## [0.7.1] - 2026-12-18
 
 ### Added
