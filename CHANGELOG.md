@@ -75,7 +75,8 @@ controller already does the work can drop `run` to go through the controller; se
 - A token store that does not keep the claim on a `preview_token`, such as `ActiveSupport::Cache::NullStore`,
   fails the run with a configuration error instead of letting the token run again. So does a store each
   process keeps for itself (`MemoryStore`, `FileStore`) outside development and test.
-- A param value of another type than its declaration is refused, an object included.
+- A param value of another type than its declaration is refused, an object included. An `:object`
+  param takes a JSON object, form-encoded as nested fields for a routed action.
 - A routed action's route constraints are checked before its controller runs, and an action two
   controllers of the dashboard route is refused until `controller:` names one.
 - A routed action that answers a 4xx or 5xx status spends its `preview_token`, since the controller

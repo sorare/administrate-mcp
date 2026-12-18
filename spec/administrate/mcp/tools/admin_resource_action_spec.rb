@@ -118,6 +118,16 @@ RSpec.describe Administrate::MCP::Tools::AdminResourceAction do
         .to eq('featured must be a boolean')
     end
 
+    it 'takes an object for an object param, and refuses anything else' do
+      runner = ->(params:, **) { Administrate::MCP::ActionResult.success(data: params) }
+      declare_action(GadgetDashboard, :tune, runner) { param :settings, :object }
+
+      expect(run_action(resource: 'gadget', action: 'tune', id: gadget.id, params: { settings: { 'pitch' => 2 } })
+               .structured_content[:data]).to eq('settings' => { 'pitch' => 2 })
+      expect(text_of(call_action(resource: 'gadget', action: 'tune', id: gadget.id, params: { settings: 'loud' })))
+        .to eq('settings must be an object')
+    end
+
     it 'refuses an action the dashboard does not declare' do
       expect(text_of(call_action(resource: 'gadget', action: 'destroy', id: gadget.id)))
         .to include('The action "destroy" of gadget is not available through the MCP')

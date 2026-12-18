@@ -296,7 +296,8 @@ inherit them.
 the declaration does not name is refused before anything runs. Each value must have its declared
 JSON type, and an array's elements the type of its `items:`: a value of another type, an object
 included, is refused rather than converted, so a controller never receives nested params it did not
-declare.
+declare. Only an `:object` param takes an object, with any keys: permit only the keys the action
+uses in the controller, as for a form.
 
 | Type | The client sends | A routed action's controller receives | A `run` block receives |
 | --- | --- | --- | --- |
@@ -304,6 +305,7 @@ declare.
 | `:integer`, `:number` | a number | its text, as a form posts it | the number |
 | `:boolean` | `true` or `false` | `"true"` or `"false"` | `true` or `false` |
 | `:array` | an array, of `items:` | an array of texts | the array |
+| `:object` | a JSON object, whose shape the description gives | a nested hash of texts, as a form posts nested fields | the hash |
 | `:file` | the text of the file, or `{ "filename": ..., "content": ... }` or `{ "filename": ..., "base64": ... }` | an `ActionDispatch::Http::UploadedFile` | an `ActionDispatch::Http::UploadedFile` |
 
 | Option | What it does |

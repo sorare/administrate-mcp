@@ -138,6 +138,7 @@ module Administrate
         def of_type?(value, param)
           return value.is_a?(Array) && value.all? { |item| item_of_type?(item, param[:items]) } if
             param[:type] == 'array'
+          return value.is_a?(Hash) if param[:type] == 'object'
 
           SCALAR_TYPES.fetch(param[:type], []).any? { |type| value.is_a?(type) }
         end
@@ -151,7 +152,7 @@ module Administrate
         def type_description(param)
           return "an array of #{param.dig(:items, :type) || 'scalar'} values" if param[:type] == 'array'
 
-          "#{param[:type] == 'integer' ? 'an' : 'a'} #{param[:type]}"
+          "#{%w[integer object].include?(param[:type]) ? 'an' : 'a'} #{param[:type]}"
         end
 
         def enum_errors(values)

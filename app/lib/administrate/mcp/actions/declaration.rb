@@ -13,7 +13,7 @@ module Administrate
       #     param :note, :string, optional: true
       #   end
       class Declaration
-        PARAM_TYPES = %w[string integer number boolean array file].freeze
+        PARAM_TYPES = %w[string integer number boolean array object file].freeze
 
         TARGETS = %i[member collection].freeze
 
