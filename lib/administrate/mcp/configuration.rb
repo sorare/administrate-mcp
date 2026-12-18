@@ -6,6 +6,7 @@ require 'administrate/mcp/authorization/base'
 require 'administrate/mcp/authorization/permissive'
 require 'administrate/mcp/authorization/pundit'
 require 'administrate/mcp/uploads_configuration'
+require 'administrate/mcp/actions_configuration'
 
 module Administrate
   module MCP
@@ -69,7 +70,7 @@ module Administrate
                     :has_many_field_classes,
                     :field_serializers
 
-      attr_reader :api_key_token_prefix, :uploads, :skill_paths
+      attr_reader :api_key_token_prefix, :uploads, :actions, :skill_paths
 
       def initialize
         assign_identity
@@ -110,6 +111,7 @@ module Administrate
         @sidekiq_stats_provider = nil
         @action_data_max_bytes = 32_768
         @uploads = UploadsConfiguration.new
+        @actions = ActionsConfiguration.new
         @tool_views = false
         @tool_view_csp = {}
       end

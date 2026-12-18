@@ -119,7 +119,7 @@ class Configuration
                 :has_many_field_classes,
                 :field_serializers
 
-  attr_reader :api_key_token_prefix, :skill_paths
+  attr_reader :api_key_token_prefix, :skill_paths, :actions
 
   def assign_identity
     @server_name = 'administrate_mcp'
@@ -153,6 +153,7 @@ class Configuration
     @feedback_tool = true
     @sidekiq_stats_provider = nil
     @action_data_max_bytes = 32_768
+    @actions = ActionsConfiguration.new  # sign_in, host, token_store, environment, preview_ttl
   end
 
   def assign_fields
@@ -204,7 +205,7 @@ end
 | `persist_feedback`          | `false`                            | Whether `report_mcp_improvement` creates an `Administrate::MCP::Feedback` row before calling `on_feedback`. False needs no `administrate_mcp_feedbacks` table at all             |
 | `feedback_tool`             | `true`                             | Whether `report_mcp_improvement` is published                                                                                                                                    |
 | `sidekiq_stats_provider`    | `nil`                              | Object answering `counts`, `total_counts`, `queues`, `stats_cleared_at`; a class name String or a Proc is resolved lazily so autoloaded providers can be named in an initializer |
-| `action_data_max_bytes`     | `32_768`                           | Largest `data` an `mcp_action` may return, in bytes of JSON; larger data is an error. `nil` removes the limit. See [Returning data from an action](dashboards.md#returning-data-from-an-action) |
+| `action_data_max_bytes`     | `32_768`                           | Largest `data` the `run` block of an `mcp_action` may return, in bytes of JSON; larger data is an error. `nil` removes the limit. See [Returning data from an action](dashboards.md#returning-data-from-an-action) |
 | `admin_route_namespace`     | `:admin`                           | Namespace record URLs are built from                                                                                                                                             |
 | `admin_url_options`         | `{}`                               | Options passed to `polymorphic_url`; when no `:host` is given, host, protocol and port are taken from `admin_origin`                                                             |
 | `skipped_field_classes`     | Password                           | Field class names never serialized                                                                                                                                               |
@@ -212,6 +213,7 @@ end
 | `field_serializers`         | see above                          | Field class name to serializer                                                                                                                                                   |
 | `tool_views`                | `false`                            | Whether tools link to their [tool views](tool-views.md) and the server publishes them, for clients that support MCP Apps |
 | `tool_view_csp`             | `{}`                               | Origins a tool view may load from: `resource_domains`, `connect_domains`, `frame_domains`, `base_uri_domains`. See [Tool views](tool-views.md#images-and-other-external-content) |
+| `actions`                   | see [Declaring actions](../README.md#action-settings) | `admin_resource_action`: `sign_in`, `host`, `token_store`, `environment`, `preview_ttl` |
 | `uploads`                   | disabled                           | Presigned uploads: `enabled`, `storage`, `allowed_content_types`, `max_size`, `max_files`, `url_ttl`, `batch_ttl`. See [Presigned uploads](uploads.md)                       |
 
 ## Authorization adapters

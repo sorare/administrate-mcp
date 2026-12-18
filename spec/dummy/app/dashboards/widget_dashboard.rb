@@ -31,15 +31,27 @@ class WidgetDashboard < Administrate::BaseDashboard
   FORM_ATTRIBUTES = %i[name status price featured].freeze
   COLLECTION_FILTERS_ORDER = [].freeze
 
-  mcp_action :create_draft,
-             on: :collection,
-             predicate: :create?,
-             destructive: false,
-             uploads: true,
-             description: 'Create a draft widget.',
-             params: { name: 'The name of the new widget.' } do |admin:, params:|
-    Widget.create!(name: params[:name], admin:, status: :draft, picture: params[:picture])
+  mcp_action :create_draft, on: :collection, predicate: :create?, reversible: true, uploads: true do
+    description 'Create a draft widget.'
+    param :name, :string, description: 'The name of the new widget.'
+    run { |admin:, params:| Widget.create!(name: params[:name], admin:, status: :draft, picture: params[:picture]) }
   end
+
+  mcp_action :import, reversible: true do
+    description 'Create one widget per line of a text file.'
+    param :file, :file, description: 'One widget name per line.', filename: 'widgets.txt'
+    param :featured, :boolean, optional: true
+  end
+
+  mcp_action :export, reversible: true do
+    description 'Download the names of every widget as CSV.'
+  end
+
+  mcp_action :audit, reversible: true do
+    description 'Audit one widget.'
+  end
+
+  mcp_excluded_action :purge_all, reason: 'Deletes every widget; only done from the admin.'
 
   def display_resource(widget)
     widget.name

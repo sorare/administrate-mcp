@@ -17,6 +17,7 @@ module ConfigureDummy
       c.authorization = Administrate::MCP::Authorization::Permissive.new
       c.persist_feedback = true
       c.register_field('PictureField', as: :attachment)
+      c.actions.sign_in = ->(env, admin) { env['dummy.admin'] = admin }
     end
   end
 end

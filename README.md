@@ -21,6 +21,7 @@ permissions the admin UI enforces.
 - [Configuration](#configuration)
 - [Routes](#routes)
 - [Dashboard declarations](#dashboard-declarations)
+- [Declaring actions](#declaring-actions)
 - [Presigned uploads](#presigned-uploads)
 - [Tool views](#tool-views)
 - [Authentication](#authentication)
@@ -46,18 +47,21 @@ about your application; everything host-specific goes through `Administrate::MCP
 
 - Three generic tools built from every Administrate dashboard: `admin_resource_list_resources`,
   `admin_resource_list`, `admin_resource_show`.
-- Write actions declared per dashboard with `mcp_action`, each published as its own tool, gated by
-  the `write` scope (an API key with write access, or an OAuth token granted it) and the resource's
-  own authorization predicate: on the loaded record for a member action, or on the model class for a
-  collection action (`on: :collection`), such as a create, that takes no `id`.
+- Custom admin actions declared per dashboard with `mcp_action`, all served by one tool,
+  `admin_resource_action`, in two calls: a preview that runs nothing, then the run with the
+  preview's single-use token. An action without a `run` block goes through its own admin controller
+  action, so the controller's policy and logic stay the only logic; one with a `run` block runs the
+  block. Gated by the `write` scope (an API key with write access, or an OAuth token granted it) and
+  the authorization predicate. A coverage helper lets a spec fail on a new custom route nobody
+  decided about. See [Declaring actions](#declaring-actions).
 - Presigned uploads for Shrine attachments, opt-in: `uploads_prepare` hands out presigned `POST`
   URLs for one action and attribute, and an action declared with `uploads:` takes an
   `<attribute>_upload_id` for each attachment attribute. The file's owner, target, expiry, real size
   and real content type are checked on a copy the client cannot overwrite before the action runs.
   See [Presigned uploads](docs/uploads.md).
 - Tool views, opt-in: MCP Apps clients render list and show results as a browsable table and
-  record page, and Sidekiq results as a panel, and a host can attach views of its own to a tool or
-  an `mcp_action`. The model's text result is unchanged. See [Tool views](docs/tool-views.md).
+  record page, actions as their preview and outcome, and Sidekiq results as a panel, and a host can
+  attach views of its own to a tool. The model's text result is unchanged. See [Tool views](docs/tool-views.md).
 - Three ways to authenticate a caller: API keys stored as a digest, an external identity provider
   through `identity_fallback` (a Cloudflare Access verifier ships with the gem), and an optional
   built-in OAuth 2.1 server with Dynamic Client Registration, PKCE and refresh tokens, on by default
@@ -91,8 +95,8 @@ curl https://admin-mcp.example.com/ \
   -d '{"jsonrpc": "2.0", "method": "tools/list", "id": 1}'
 ```
 
-returns the generic tools built from your dashboards, plus any `mcp_action` you declared, among
-them:
+returns the generic tools built from your dashboards, plus `admin_resource_action` for a key with
+write access once a dashboard declares an `mcp_action`, among them:
 
 ```json
 {
@@ -228,9 +232,301 @@ helper adds: [docs/routes.md](docs/routes.md).
 
 ## Dashboard declarations
 
-`MCP_DESCRIPTION`, `MCP_BASE_SCOPE`, `MCP_SKIPPED_ATTRIBUTES`, `MCP_EXPOSED`, `COLLECTION_FILTERS`
-and `mcp_action`, the constants and macro that turn one dashboard into an MCP resource with its own
-readable fields and writable actions: [docs/dashboards.md](docs/dashboards.md).
+`MCP_DESCRIPTION`, `MCP_BASE_SCOPE`, `MCP_SKIPPED_ATTRIBUTES`, `MCP_EXPOSED` and
+`COLLECTION_FILTERS`, the constants that turn one dashboard into an MCP resource with its own
+readable fields, and the data an action sends back: [docs/dashboards.md](docs/dashboards.md).
+
+## Declaring actions
+
+A dashboard declares the custom admin actions an MCP client may run, such as a button, an upload or
+a batch action, with `mcp_action`. Every declared action is served by one tool,
+`admin_resource_action`, published to callers granted the `write` scope once at least one dashboard
+declares an action. An action no dashboard declares is never run.
+
+An action takes one of two forms:
+
+- **Routed** (no `run` block): the engine runs the admin controller action of the same name, as the
+  admin's button would. The controller's own policy, parameters and logic stay the only logic.
+- **Custom** (a `run` block): the engine runs the block.
+
+```ruby
+class OrderDashboard < Administrate::BaseDashboard
+  mcp_action :refund, reversible: false do
+    description <<~TEXT
+      Refund the order to the card it was paid with, and email the customer.
+    TEXT
+    param :reason, :string, description: 'Why the order is refunded.', enum: %w[damaged late other]
+    param :note, :string, optional: true, description: 'A note for the customer.'
+  end
+
+  mcp_action :import_invoices, on: :collection, predicate: :create?, reversible: true do
+    description 'Create one invoice per row of a CSV export from the accounting system.'
+    param :file, :file, description: 'CSV with one invoice per row.', filename: 'invoices.csv'
+    run do |admin:, params:|
+      Invoices::Import.call(admin:, csv: params[:file].read)
+    end
+  end
+
+  mcp_excluded_action :purge, reason: 'Deletes every cancelled order; only done from the admin.'
+end
+```
+
+### Options
+
+| Option | Default | What it does |
+| --- | --- | --- |
+| `reversible:` | required | `true` when another action undoes this one. The preview tells the person when nothing does |
+| `description` | required | What the action does, as a word in the block or a `description:` option. A heredoc's trailing newline is dropped |
+| `on:` | `:member` | `:member` (takes an `id`) or `:collection` (takes none). Only for an action with `run`; a routed action reads it from its route |
+| `predicate:`, `pundit:` | `<name>?` | The authorization predicate checked through `config.authorization` |
+| `controller:` | the dashboard's controller | The controller path of a routed action, such as `'admin/orders'`, when it is not the controller whose dashboard declares it |
+| `uploads:` | `false` | Presigned uploads for attachment attributes, for an action with `run`. See [Presigned uploads](docs/uploads.md) |
+| `excluded_envs:` | `[]` | Environment names where the action is neither listed nor run, compared with `config.actions.environment` |
+
+`mcp_excluded_action name, reason:` records a custom route you keep out of the MCP on purpose, with
+the reason. It does nothing at run time; the [coverage helper](#keeping-every-custom-route-decided)
+reads it.
+
+A dashboard's actions and exclusions are its own: a dashboard that subclasses another does not
+inherit them.
+
+### Params
+
+`param name, type, **options` declares one parameter. The tool closes the object, so a parameter
+the declaration does not name is refused before anything runs.
+
+| Type | The client sends | A routed action's controller receives | A `run` block receives |
+| --- | --- | --- | --- |
+| `:string` | a string | the string | the string |
+| `:integer`, `:number` | a number | its text, as a form posts it | the number |
+| `:boolean` | `true` or `false` | `"true"` or `"false"` | `true` or `false` |
+| `:array` | an array, of `items:` | an array of texts | the array |
+| `:file` | the text of the file, or `{ "filename": ..., "content": ... }` or `{ "filename": ..., "base64": ... }` | an `ActionDispatch::Http::UploadedFile` | an `ActionDispatch::Http::UploadedFile` |
+
+| Option | What it does |
+| --- | --- |
+| `description:` | Shown to the client in the action's schema |
+| `optional: true` | The parameter may be left out; parameters are required by default |
+| `enum:` | The values the parameter accepts; any other is refused |
+| `items:` | The type of an array's elements: `items: :string`, or `items: { type: :string, enum: %w[a b] }`. `items: :file` takes several files |
+| `filename:` | For a `:file` parameter, the file name given to a file sent as plain text (`<param>.txt` by default) |
+
+`id` and `admin` are reserved and cannot name a parameter.
+
+### Calling an action: preview, then run
+
+The client calls `admin_resource_action` with `resource`, and optionally `action`, `id`, `params`
+and `preview_token`.
+
+1. **List.** Without `action`, the tool lists the resource's actions: name, description, whether it
+   runs on one record or on the resource, `reversible`, the JSON schema of its params, and
+   `allowed`, what `config.authorization` says for this admin (`null` when it cannot tell, see
+   [Authorization](#authorization)). With an `id`, it lists only the actions on one record.
+2. **Preview.** With `action` and without `preview_token`, nothing runs. The tool checks the target
+   (an `id` for a member action, none for a collection action), the params and the authorization,
+   and answers what will run:
+
+   ```json
+   {
+     "status": "preview",
+     "resource": "order",
+     "action": "refund",
+     "description": "Refund the order to the card it was paid with, and email the customer.",
+     "record": { "id": "8f1c…", "name": "Order #1042" },
+     "params": { "reason": "damaged" },
+     "reversible": false,
+     "instruction": "Nothing was run. Tell the person what this action does, … No other action undoes this one: say so in the question.",
+     "preview_token": "eyJfcmFpbHMi…",
+     "expires_in_minutes": 30
+   }
+   ```
+
+   The instruction tells the client to show the preview and wait for an explicit yes.
+3. **Run.** The client calls again with the exact same arguments and the `preview_token`. The token
+   is signed for this admin, this action and these arguments (the order of the top-level arguments
+   may differ, nothing else), expires after `config.actions.preview_ttl`, and runs once: it is
+   marked used in `config.actions.token_store` before the action runs. Any change to the arguments
+   needs a new preview.
+
+   ```json
+   {
+     "status": "done",
+     "resource": "order",
+     "action": "refund",
+     "record": { "id": "8f1c…", "name": "Order #1042" },
+     "messages": ["Order refunded"]
+   }
+   ```
+
+   A routed action answers its flash notices as `messages`, the `file` it sends (`filename`,
+   `content_type`, `size`, and `content` for a text file up to 20 KB), or the text of the `page` it
+   renders. A `run` block answers the `data` of an `ActionResult`; see
+   [Returning data from an action](docs/dashboards.md#returning-data-from-an-action).
+
+Every call, previews included, goes through `config.on_tool_call` and `config.instrument` like any
+other tool call.
+
+### Routed actions: what the controller must do
+
+A routed action is found in the host's routes: a route whose action has the declared name, on an
+Administrate controller whose dashboard is the dashboard that declares it (or on `controller:`).
+The route gives the HTTP method and the path, and a route with an `:id` makes it a member action.
+
+```ruby
+# config/routes.rb
+namespace :admin do
+  resources :orders do
+    post :refund, on: :member
+  end
+end
+```
+
+The engine builds the request in memory and hands it to the controller, in the same process:
+
+- on the route's path and method, with `config.actions.host` as the host and `Accept: text/html`;
+- with the params as a browser form posts them, and file params as uploaded files;
+- with the admin signed in by `config.actions.sign_in`, and no session;
+- with `request.env['administrate_mcp.action']` set to `true`, so the controller can tell a request
+  from the MCP from one from the browser, for example to record where a decision came from;
+- without the CSRF check, for that request only.
+
+The engine then reads the response:
+
+| The controller | The tool answers |
+| --- | --- |
+| sets `flash[:alert]` or `flash[:error]` | a failure, with the messages. The token is spent, since the action may have done part of its work |
+| answers a 401 | an authorization error |
+| answers any other 4xx or 5xx status | a refusal: nothing ran, and the token can be used again |
+| sends a file (`send_data`, `send_file`, or any non-HTML body) | done, with the file |
+| renders an HTML page | done, with the text of its `<main>`, or of its `<body>` |
+| redirects, with or without `flash[:notice]` or `flash[:success]` | done, with the notices |
+
+So a controller must report a failure with `alert` (or `error`), never with `notice`: a failure
+reported as a notice reads as done, and the client tells the person the action worked.
+
+```ruby
+class Admin::OrdersController < Admin::ApplicationController
+  def refund
+    authorize requested_resource, :refund?
+    result = Orders::Refund.call(order: requested_resource, reason: params.require(:reason), note: params[:note])
+
+    if result.success?
+      redirect_to [:admin, requested_resource], notice: 'Order refunded'
+    else
+      redirect_to [:admin, requested_resource], alert: result.error
+    end
+  end
+end
+```
+
+### Actions with a `run` block
+
+The block receives `admin:` and `params:`, and `record:` for a member action, which the engine loads
+by id or slug. `params` holds only the declared parameters, with their JSON types, file params as
+uploaded files and uploads resolved; read it with symbol or string keys. The block runs with the
+declaration as `self`, so call your services by their constant.
+
+Its result decides the answer:
+
+- `false`, as a failed `update` or an aborted `destroy` return, is a failure, with the record's
+  validation messages for a member action;
+- an Active Record object that was never saved or has errors is a failure, with its validation
+  messages;
+- a result answering `success? == false` is a failure, with its `error`;
+- anything else is done. A collection action answers the record its block returns, when it returns
+  a saved one, so the client can act on it.
+
+To send data back, return an `Administrate::MCP::ActionResult`, or any result answering `mcp_data`:
+see [Returning data from an action](docs/dashboards.md#returning-data-from-an-action).
+
+### Authorization
+
+- The caller needs the `write` scope: an API key with write access, or an OAuth token granted it.
+- An action with `run` is checked through `config.authorization` with its predicate, against the
+  record for a member action, or against a new instance of the model for a collection action, as
+  Administrate does for `new` and `create`. A refusal is an error, at the preview and at the run.
+- A routed action is authorized by its controller. The engine checks the predicate itself only when
+  the adapter can decide it: always with `Authorization::Permissive`, and with
+  `Authorization::Pundit` when the policy defines the predicate, against the record or the model
+  class. Otherwise the listing says `allowed: null` and the controller decides at the run. A custom
+  adapter answers `defines?(admin, record_or_class, predicate)` to say which predicates it decides.
+
+### Action settings
+
+```ruby
+Administrate::MCP.configure do |c|
+  # How the admin is signed into the request a routed action's controller gets. Required for routed
+  # actions. With Devise, sign the admin into a Warden proxy for the scope your controllers use:
+  c.actions.sign_in = lambda do |env, admin|
+    env['warden'] = Warden::Proxy.new(env, Warden::Manager.new(nil, &Devise.warden_config)).tap do |warden|
+      warden.set_user(admin, scope: :administrator, store: false, run_callbacks: false)
+    end
+  end
+
+  c.actions.host = 'admin.example.com' # default: the host of admin_origin
+  c.actions.token_store = Rails.cache  # default; any store answering write(unless_exist:, expires_in:) and delete
+  c.actions.environment = ENV.fetch('DEPLOY_ENV', Rails.env) # default: Rails.env
+  c.actions.preview_ttl = 30 * 60      # seconds; default 30 minutes
+end
+```
+
+`sign_in` is called with the Rack env of the request and the admin; whatever your controllers read
+the current admin from, set it there. Until it is set, running a routed action is refused with a
+configuration error, rather than dispatching a request that a sign-in redirect would answer as done.
+Previews and actions with `run` do not need it.
+
+The token store must be shared by every process that serves the MCP endpoint, so that a token used
+on one cannot run again on another: a cache in memory does for one process only.
+
+### Excluded environments
+
+`excluded_envs: %w[production]` keeps an action out of the listing and refuses it in those
+environments, for an action meant for a staging or test environment only. The environment is
+`config.actions.environment`, `Rails.env` by default; set it when several deployments share a Rails
+environment.
+
+### Keeping every custom route decided
+
+`Administrate::MCP::Actions::Coverage` compares your routes with your dashboards. A custom route is a
+non-GET route of an Administrate controller whose action is not `create`, `update` or `destroy`,
+written `<controller path>#<action>`, such as `admin/orders#refund`. It is decided when the
+controller's dashboard declares it with `mcp_action` or excludes it with `mcp_excluded_action`.
+
+A spec in the host application keeps a new custom route from being forgotten:
+
+```ruby
+# spec/mcp/admin_actions_coverage_spec.rb
+RSpec.describe 'Custom admin actions and the MCP' do
+  let(:baseline_path) { Rails.root.join('spec/support/undecided_admin_actions.yml') }
+  let(:coverage) { Administrate::MCP::Actions::Coverage.new(baseline: YAML.load_file(baseline_path)) }
+
+  it 'declares or excludes every new custom admin action' do
+    expect(coverage.undecided).to be_empty, <<~MESSAGE
+      Declare each with mcp_action on its dashboard, or exclude it with mcp_excluded_action and the reason
+      it stays in the admin only: #{coverage.undecided.join(', ')}
+    MESSAGE
+  end
+
+  it 'keeps the baseline to routes still undecided' do
+    expect(coverage.stale_baseline).to be_empty, "Remove from #{baseline_path}: #{coverage.stale_baseline.join(', ')}"
+  end
+
+  it 'routes every declared action and every exclusion' do
+    expect(coverage.unrouted_declarations + coverage.unrouted_exclusions).to be_empty
+  end
+end
+```
+
+The baseline lists the routes still undecided when you add the spec, so it can pass on day one:
+
+```ruby
+File.write('spec/support/undecided_admin_actions.yml', Administrate::MCP::Actions::Coverage.new.undecided.to_yaml)
+```
+
+Remove an entry once its route is declared or excluded; `stale_baseline` fails until you do.
+`unrouted_declarations` names a routed action no route serves (`order#refund`), and
+`unrouted_exclusions` an exclusion no route serves, both usually left behind by a renamed or removed
+route.
 
 ## Presigned uploads
 

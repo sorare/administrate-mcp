@@ -5,27 +5,31 @@
 A client such as Claude Code can upload a file and set it on an attachment attribute through an
 action, without the file passing through the MCP server:
 
-1. The client calls `uploads_prepare` with the action's `tool` name, the `attribute` and `files`,
+1. The client calls `uploads_prepare` with the action's `resource` and `action`, the `attribute`
+   and `files`,
    an object of filename to size in bytes. Each file gets back an `upload_id`, a `method`, a `url`
    and the `fields` (for a `POST`) or `headers` (for a `PUT`) to send.
 2. The client uploads each file. With the default storage that is a multipart `POST` carrying every
    field, then the file:
    `curl -F key=... -F policy=... -F file=@logo.png "<url>"`.
-3. The client calls the action with `<attribute>_upload_id`. The engine resolves it into the
-   attachment value, and the action's block receives it as `params[:<attribute>]`.
+3. The client previews, then runs, the action through `admin_resource_action` with
+   `<attribute>_upload_id` in its `params`. The engine resolves it into the attachment value, and the
+   action's `run` block receives it as `params[:<attribute>]`.
 
 ```ruby
 class ArticleDashboard < Administrate::BaseDashboard
   ATTRIBUTE_TYPES = { title: Field::String, cover: Field::Shrine, contract: Field::Shrine }.freeze
 
-  mcp_action :publish, on: :collection, predicate: :create?, destructive: false,
+  mcp_action :publish, on: :collection, predicate: :create?, reversible: true,
                        uploads: {
                          cover: {},
                          contract: { content_types: { '.pdf' => 'application/pdf' }, max_size: 5 * 1024 * 1024 }
-                       },
-                       description: 'Publish an article.',
-                       params: { title: 'The title.' } do |admin:, params:|
-    Articles::Publish.call(admin:, **params.slice(:title, :cover, :contract)).article
+                       } do
+    description 'Publish an article.'
+    param :title, :string, description: 'The title.'
+    run do |admin:, params:|
+      Articles::Publish.call(admin:, **params.slice(:title, :cover, :contract)).article
+    end
   end
 end
 ```
@@ -78,9 +82,9 @@ the bucket with that type, so such a file is stored cross-site scripting for any
 
 `uploads_prepare` requires the OAuth `write` scope and the `default_required_roles`, and is only
 published to a caller who can use an action that accepts uploads. It refuses the call unless the
-named action exists, accepts an upload for the named attribute, and is available to the caller: its
-scope is granted and its predicate passes, the same check that decides whether the action is
-listed. It also refuses a file whose extension
+named action exists, accepts an upload for the named attribute, and is available to the caller: the
+caller holds the `write` scope and the action's predicate passes, the same check that decides whether
+the action is listed as allowed. It also refuses a file whose extension
 is not allowed for that attribute, a declared size above its maximum, and more than `max_files`
 files, and records nothing in that case.
 
@@ -101,7 +105,7 @@ checked. A copy that fails a check is deleted. The checked copy is remembered: p
 upload. The storage is read outside any database transaction; only recording the checked copy
 locks the batch row, and if two calls race, the first recorded copy wins and the other is deleted.
 
-A failed check is a tool error and the action's block does not run.
+A failed check is a tool error and the action's `run` block does not run.
 
 ## Clean-up
 

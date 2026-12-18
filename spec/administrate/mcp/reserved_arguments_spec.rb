@@ -74,39 +74,36 @@ RSpec.describe 'Reserved tool arguments' do
   context 'with a dashboard action' do
     let(:gadget) { create(:gadget, label: 'Original') }
 
-    after { Administrate::MCP::Actions.reset! }
+    before { Administrate::MCP.config.actions.token_store = ActiveSupport::Cache::MemoryStore.new }
 
-    it 'refuses a forged admin before the action block runs' do
-      allow(Administrate::MCP::Actions::ToolFactory).to receive(:invoke).and_call_original
+    it 'refuses a forged admin before the action runs' do
+      allow(Administrate::MCP::Actions::Invocation).to receive(:new).and_call_original
 
-      response = call_tool('gadget_relabel', { id: gadget.id, label: 'Renamed', admin: 'forged' })
+      response = call_tool('admin_resource_action',
+                           { resource: 'gadget', action: 'relabel', id: gadget.id, params: { label: 'New' },
+                             admin: 'forged' })
 
       expect(response.dig(:result, :isError)).to be(true)
-      expect(Administrate::MCP::Actions::ToolFactory).not_to have_received(:invoke)
-      expect(gadget.reload.label).to eq('Original')
+      expect(Administrate::MCP::Actions::Invocation).not_to have_received(:new)
     end
 
     it 'refuses a forged admin even when the arguments skip schema validation' do
-      tool = Administrate::MCP::Actions.tools_for({ admin:, scopes: ['write'] }).first
-      allow(Administrate::MCP::Actions::ToolFactory).to receive(:invoke).and_call_original
-
-      server_context = { admin:, scopes: ['write'] }
-      result = tool.call(id: gadget.id, label: 'Renamed', admin: 'forged', server_context:)
+      result = Administrate::MCP::Tools::AdminResourceAction.call(
+        resource: 'gadget', action: 'relabel', id: gadget.id, params: { label: 'New' }, admin: 'forged',
+        server_context: { admin:, scopes: ['write'] }
+      )
 
       expect(result.content.first[:text]).to include('Reserved argument(s)')
-      expect(Administrate::MCP::Actions::ToolFactory).not_to have_received(:invoke)
       expect(gadget.reload.label).to eq('Original')
     end
 
     it 'passes the authenticated admin to the action block' do
-      allow(Administrate::MCP::Actions::ToolFactory).to receive(:invoke).and_call_original
+      received = []
+      declare_action(GadgetDashboard, :touch, ->(admin:, **) { received << admin })
 
-      response = call_tool('gadget_relabel', { id: gadget.id, label: 'Renamed' })
+      run_action(resource: 'gadget', action: 'touch', id: gadget.id)
 
-      expect(response.dig(:result, :isError)).to be_falsey
-      expect(Administrate::MCP::Actions::ToolFactory)
-        .to have_received(:invoke).with(anything, admin, gadget.id, { label: 'Renamed' })
-      expect(gadget.reload.label).to eq('Renamed')
+      expect(received).to eq([admin])
     end
   end
 end

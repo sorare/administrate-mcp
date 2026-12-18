@@ -9,11 +9,11 @@ module Administrate
     # copy so a retried action gets the same file.
     module Uploads
       class << self
-        def prepare(admin:, scopes:, tool:, attribute:, files:)
-          definition = upload_action!(admin, scopes, tool.to_s, attribute.to_sym)
+        def prepare(admin:, resource:, action:, attribute:, files:)
+          definition = upload_action!(admin, resource, action, attribute.to_sym)
           rules = rules_for(definition, attribute.to_sym)
           storage = presignable_storage!
-          entries = build_entries(files, rules, tool: tool.to_s, attribute: attribute.to_s)
+          entries = build_entries(files, rules, action: definition.key, attribute: attribute.to_s)
           UploadBatch.create!(admin:, expires_at: config.batch_ttl.seconds.from_now, files: entries)
 
           entries.to_h do |entry|
@@ -23,8 +23,8 @@ module Administrate
           end
         end
 
-        def resolve(admin:, upload_id:, tool:, attribute:, rules:)
-          batch, entry = find_entry!(admin, upload_id.to_s, tool, attribute)
+        def resolve(admin:, upload_id:, action:, attribute:, rules:)
+          batch, entry = find_entry!(admin, upload_id.to_s, action, attribute)
           return entry['value'] if entry['value']
 
           record_value(batch, upload_id.to_s, fetch!(upload_id, entry, rules).value)
@@ -40,11 +40,12 @@ module Administrate
           Administrate::MCP.config.uploads
         end
 
-        def upload_action!(admin, scopes, tool, attribute)
-          definition = Actions.definitions.find { |candidate| Actions.tool_name(candidate) == tool }
-          return definition if definition&.uploads&.key?(attribute) && Actions.available_to?(admin, definition, scopes:)
+        def upload_action!(admin, resource, name, attribute)
+          definition = Actions.find!(Actions.entry!(resource), name)
+          return definition if definition.uploads.key?(attribute) && definition.allowed_for(admin, nil)
 
-          raise InvalidArgumentError, "No action #{tool} that accepts an upload for #{attribute} is available to you"
+          raise InvalidArgumentError, "No action #{name} of #{resource} that accepts an upload for #{attribute} " \
+                                      'is available to you'
         end
 
         def presignable_storage!
@@ -79,21 +80,21 @@ module Administrate
           errors
         end
 
-        def build_entry(filename, size, rules, tool:, attribute:)
+        def build_entry(filename, size, rules, action:, attribute:)
           upload_id = SecureRandom.uuid
           extension = File.extname(filename).downcase
           { upload_id:, key: "#{upload_id}#{extension}", filename:, content_type: rules.content_type_for(filename),
-            size:, tool:, attribute: }
+            size:, action:, attribute: }
         end
 
-        def find_entry!(admin, upload_id, tool, attribute)
+        def find_entry!(admin, upload_id, action, attribute)
           batch = UploadBatch.with_upload(upload_id).find_by(admin:)
           raise InvalidArgumentError, "Upload #{upload_id} not found" unless batch
           raise InvalidArgumentError, "Upload #{upload_id} expired at #{batch.expires_at.iso8601}" if batch.expired?
 
           entry = batch.file(upload_id)
-          unless entry['tool'] == tool && entry['attribute'] == attribute
-            raise InvalidArgumentError, "Upload #{upload_id} was prepared for #{entry['tool']} #{entry['attribute']}"
+          unless entry['action'] == action && entry['attribute'] == attribute
+            raise InvalidArgumentError, "Upload #{upload_id} was prepared for #{entry['action']} #{entry['attribute']}"
           end
 
           [batch, entry]

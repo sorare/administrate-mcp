@@ -18,6 +18,8 @@ module Administrate
 
       UPLOADS_PREPARE_TOOL = 'Administrate::MCP::Tools::UploadsPrepare'
 
+      ACTION_TOOL = 'Administrate::MCP::Tools::AdminResourceAction'
+
       class << self
         def build(server_context:)
           server_context[:authorization_errors] ||= []
@@ -54,10 +56,7 @@ module Administrate
 
         def discover_tools(server_context)
           load_host_tools
-          action_tools = Actions.tools_for(server_context)
-          built_in = built_in_tools
-          built_in -= [Tools::UploadsPrepare] unless Uploads::Declarations.any?(action_tools)
-          (built_in + host_tools).uniq + action_tools
+          (built_in_tools(server_context) + host_tools).uniq
         end
 
         def tool_view_resources(tools)
@@ -73,10 +72,10 @@ module Administrate
           config.skills.select { |skill| config.skill_visible.call(skill, server_context) }
         end
 
-        def built_in_tools
+        def built_in_tools(server_context = {})
           names = BUILT_IN_TOOLS.dup
           names << REPORT_IMPROVEMENT_TOOL if Administrate::MCP.config.feedback_tool
-          names << UPLOADS_PREPARE_TOOL if Administrate::MCP.config.uploads.enabled
+          names += action_tools(server_context)
           names << SIDEKIQ_RETRIES_TOOL if defined?(::Sidekiq)
           names << SIDEKIQ_STATS_TOOL if defined?(::Sidekiq) && Administrate::MCP.config.sidekiq_stats_provider
           names.filter_map(&:safe_constantize)
@@ -89,6 +88,12 @@ module Administrate
         end
 
         private
+
+        def action_tools(server_context)
+          return [] unless (server_context[:scopes] || []).map(&:to_sym).include?(:write) && Actions.any?
+
+          [ACTION_TOOL, (UPLOADS_PREPARE_TOOL if Actions.uploads?(server_context[:admin]))].compact
+        end
 
         def load_host_tools
           Administrate::MCP.config.tool_paths.each do |path|

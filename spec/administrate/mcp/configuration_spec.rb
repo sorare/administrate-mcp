@@ -48,4 +48,18 @@ RSpec.describe Administrate::MCP::Configuration do
       expect(config.issuer_for('mcp')).to eq('https://mcp.example.com')
     end
   end
+
+  describe '#actions' do
+    it 'defaults to no sign-in, the cache store, the Rails environment and 30-minute previews' do
+      expect(config.actions).to have_attributes(sign_in: nil, store: Rails.cache, environment_name: 'test',
+                                                preview_ttl: 1800)
+    end
+
+    it 'reads a host and an environment given as procs' do
+      config.actions.host = -> { 'admin.example.org' }
+      config.actions.environment = -> { :staging }
+
+      expect(config.actions).to have_attributes(host_name: 'admin.example.org', environment_name: 'staging')
+    end
+  end
 end

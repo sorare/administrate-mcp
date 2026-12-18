@@ -1,0 +1,136 @@
+# frozen_string_literal: true
+
+module Administrate
+  module MCP
+    module Actions
+      # One call of `admin_resource_action` with an action. Without a preview token it previews: it
+      # checks the target and the params against the declaration, checks the authorization adapter,
+      # and answers what the action will do, on which record, whether another action undoes it, and
+      # a token for those exact arguments. Nothing runs. With that token it runs the action once,
+      # through its controller (ControllerDispatch) or its `run` block (BlockRun), and answers what
+      # happened.
+      class Invocation
+        INSTRUCTION = 'Nothing was run. Tell the person what this action does, on which record and with which ' \
+                      'parameters, then ask them: "Do I run this exactly as shown?" Call the tool again with the ' \
+                      'exact same arguments and this preview_token only after their explicit yes, given after this ' \
+                      'preview. Any change to the arguments needs a new preview and a new yes.'
+        IRREVERSIBLE_INSTRUCTION = 'No other action undoes this one: say so in the question.'
+        NEEDS_ID_ERROR = '%<action>s runs on one %<resource>s: give its id'
+        NO_ID_ERROR = '%<action>s runs on the whole %<resource>s, not on one record: leave id out'
+        FAILED_ERROR = 'The action reported a failure: %<messages>s. It may have done part of its work, so this ' \
+                       'preview_token is spent: look the record up before previewing it again'
+        STATUS_ERROR = 'The admin answered HTTP %<status>s to %<action>s, and ran nothing'
+
+        Result = Struct.new(:data, :error, keyword_init: true)
+
+        def initialize(action:, admin:, params:, record: nil, preview_token: nil)
+          @action = action
+          @admin = admin
+          @params = params.to_h.deep_stringify_keys
+          @record = record
+          @preview_token = preview_token
+        end
+
+        def call
+          errors = target_errors + @action.param_errors(@params)
+          return Result.new(error: errors.join('; '), data: { params: @action.params_schema }) if errors.any?
+
+          authorize!
+          @preview_token ? run : preview
+        end
+
+        private
+
+        def target_errors
+          format_args = { action: @action.name, resource: @action.resource_name }
+          return [format(NEEDS_ID_ERROR, **format_args)] if @action.member? && !@record
+          return [format(NO_ID_ERROR, **format_args)] if !@action.member? && @record
+
+          []
+        end
+
+        def authorize!
+          target = @action.authorization_target(@record)
+          return Administrate::MCP.config.authorization.authorize!(@admin, target, @action.predicate) unless
+            @action.routed?
+          return unless @action.allowed_for(@admin, @record) == false
+
+          raise UnauthorizedError, Authorization::Base.denial_message(@action.predicate, target_name(target))
+        end
+
+        def target_name(target)
+          target.is_a?(Class) ? target.name : target.class.name
+        end
+
+        def preview
+          Result.new(data: {
+            status: 'preview',
+            resource: @action.resource_name,
+            action: @action.name,
+            description: @action.description,
+            record: record_summary(@record),
+            params: @params,
+            reversible: @action.reversible?,
+            instruction: [INSTRUCTION, (IRREVERSIBLE_INSTRUCTION unless @action.reversible?)].compact.join(' '),
+            preview_token: PreviewToken.generate(action: @action, admin: @admin, arguments: token_arguments),
+            expires_in_minutes: PreviewToken.ttl / 60
+          }.compact)
+        end
+
+        def run
+          error = PreviewToken.claim_error(@preview_token, action: @action, admin: @admin, arguments: token_arguments)
+          return Result.new(error:) if error
+
+          @action.routed? ? dispatched : ran_block
+        end
+
+        def dispatched
+          outcome = ControllerDispatch.new(action: @action, admin: @admin, params: @params, record: @record).submit
+          return failed(outcome.alerts, { messages: outcome.notices.presence }.compact.presence) if outcome.alerts.any?
+          return refused(outcome.status) if outcome.status >= 400
+
+          done(record: reloaded(@record), messages: outcome.notices.presence, file: outcome.file,
+               page: outcome.page.presence)
+        end
+
+        def ran_block
+          outcome = BlockRun.new(action: @action, admin: @admin, params: @params, record: @record).call
+          return failed([outcome.error], outcome.data) if outcome.error
+
+          done(record: outcome.record, data: outcome.data)
+        end
+
+        def failed(messages, data)
+          Result.new(error: format(FAILED_ERROR, messages: messages.join(' / ')), data:)
+        end
+
+        def refused(status)
+          PreviewToken.release(@preview_token)
+          Result.new(error: format(STATUS_ERROR, status:, action: @action.name))
+        end
+
+        def done(record:, **details)
+          Result.new(data: {
+            status: 'done',
+            resource: @action.resource_name,
+            action: @action.name,
+            record: record_summary(record),
+            **details
+          }.compact)
+        end
+
+        def reloaded(record)
+          record && (record.class.unscoped.find_by(record.class.primary_key => record.id) || record)
+        end
+
+        def record_summary(record)
+          record && { id: record.id, name: @action.display_name(record) }
+        end
+
+        def token_arguments
+          { 'id' => @record&.id, 'params' => @params }
+        end
+      end
+    end
+  end
+end

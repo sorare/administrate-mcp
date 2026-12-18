@@ -24,6 +24,10 @@ module Administrate
           true
         end
 
+        def defines?(_admin, _record_or_class, _action)
+          true
+        end
+
         def authorize_roles!(admin, roles)
           return if roles.blank?
 

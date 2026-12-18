@@ -48,8 +48,8 @@ RSpec.describe 'Tool views' do
       end
     end
 
-    it 'renders an mcp_action in the resource view unless it names another' do
-      expect(listed_tool(build_server, 'gadget_relabel')[:_meta]).to eq(ui: { resourceUri: resource_uri })
+    it 'renders admin_resource_action in the resource view' do
+      expect(listed_tool(build_server, 'admin_resource_action')[:_meta]).to eq(ui: { resourceUri: resource_uri })
     end
 
     it 'leaves a tool without a view unlinked' do
@@ -132,7 +132,7 @@ RSpec.describe 'Tool views' do
     end
   end
 
-  describe 'a view on a host tool or an mcp_action' do
+  describe 'a view on a host tool' do
     let(:script_path) { Rails.root.join('tmp/spec_review_view.js') }
     let(:view) do
       path = script_path
@@ -168,16 +168,6 @@ RSpec.describe 'Tool views' do
       tool.tool_view view
 
       expect(tool.to_h[:_meta]).to eq(owner: 'reviews', ui: { resourceUri: 'ui://dummy-admin/review' })
-    end
-
-    it 'links the tool an mcp_action declares with view:' do
-      spec = Administrate::MCP::Actions.build_spec(:review, description: 'Review it.', view: 'ReviewView') { nil }
-      definition = Administrate::MCP::Actions::Definition.new(model_class: Widget, **spec)
-      view
-
-      tool = Administrate::MCP::Actions::ToolFactory.build(definition)
-
-      expect(tool.to_h.dig(:_meta, :ui, :resourceUri)).to eq('ui://dummy-admin/review')
     end
   end
 end

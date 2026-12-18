@@ -29,7 +29,7 @@ RSpec.describe Administrate::MCP::Uploads do
       expect(batch.expires_at).to be_within(5.seconds).of(1.hour.from_now)
       expect(batch.file(uploads['logo.png'][:upload_id])).to include(
         'filename' => 'logo.png', 'content_type' => 'image/png', 'size' => 1024,
-        'tool' => 'widget_create_draft', 'attribute' => 'picture'
+        'action' => 'widget#create_draft', 'attribute' => 'picture'
       )
     end
 
@@ -68,10 +68,10 @@ RSpec.describe Administrate::MCP::Uploads do
     end
 
     it 'refuses an action that does not exist or accepts no upload for the attribute' do
-      expect { prepare_upload(tool: 'widget_nope') }
-        .to raise_error(Administrate::MCP::InvalidArgumentError, /No action widget_nope .* available to you/)
-      expect { prepare_upload(tool: 'gadget_relabel', attribute: 'label') }
-        .to raise_error(Administrate::MCP::InvalidArgumentError, /No action gadget_relabel/)
+      expect { prepare_upload(action: 'nope') }
+        .to raise_error(Administrate::MCP::InvalidArgumentError, /The action "nope" of widget is not available/)
+      expect { prepare_upload(resource: 'gadget', action: 'relabel', attribute: 'label') }
+        .to raise_error(Administrate::MCP::InvalidArgumentError, /No action relabel of gadget .* available to you/)
     end
 
     it 'refuses an action the admin is not authorized to use' do
@@ -96,8 +96,8 @@ RSpec.describe Administrate::MCP::Uploads do
   describe '.resolve' do
     let(:upload_id) { prepare_upload['logo.png'][:upload_id] }
 
-    def resolve(as: admin, tool: 'widget_create_draft', attribute: 'picture', with: rules)
-      described_class.resolve(admin: as, upload_id:, tool:, attribute:, rules: with)
+    def resolve(as: admin, action: 'widget#create_draft', attribute: 'picture', with: rules)
+      described_class.resolve(admin: as, upload_id:, action:, attribute:, rules: with)
     end
 
     it 'returns a checked copy of the uploaded file, under a key no URL points to' do
@@ -181,8 +181,8 @@ RSpec.describe Administrate::MCP::Uploads do
     it 'refuses an upload prepared for another action or attribute' do
       put_object(entry_for(upload_id)['key'], png)
 
-      expect { resolve(tool: 'gadget_relabel') }.to raise_error(
-        Administrate::MCP::InvalidArgumentError, "Upload #{upload_id} was prepared for widget_create_draft picture"
+      expect { resolve(action: 'gadget#relabel') }.to raise_error(
+        Administrate::MCP::InvalidArgumentError, "Upload #{upload_id} was prepared for widget#create_draft picture"
       )
     end
 
@@ -195,7 +195,7 @@ RSpec.describe Administrate::MCP::Uploads do
 
     it 'answers an unknown upload_id as not found' do
       expect do
-        described_class.resolve(admin:, upload_id: SecureRandom.uuid, tool: 'widget_create_draft',
+        described_class.resolve(admin:, upload_id: SecureRandom.uuid, action: 'widget#create_draft',
                                 attribute: 'picture', rules:)
       end.to raise_error(Administrate::MCP::InvalidArgumentError, /not found/)
     end
