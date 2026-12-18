@@ -59,6 +59,33 @@ RSpec.describe Administrate::MCP::Tools::AdminResourceAction do
       expect(actions.find { |action| action[:name] == 'scrap' }).to include(allowed: nil)
     end
 
+    describe 'a member action whose predicate reads the record' do
+      before do
+        declare_action(GadgetDashboard, :publish, ->(**) { true })
+        Administrate::MCP.config.authorization = Class.new(Administrate::MCP::Authorization::Base) do
+          def authorized?(_admin, target, action) = action != :publish? || target.label != 'Dial'
+        end.new
+      end
+
+      it 'lists it as unknown without an id, and the other actions as usual' do
+        actions = call_action(resource: 'gadget').structured_content[:actions]
+
+        expect(actions.find { |action| action[:name] == 'publish' })
+          .to include(allowed: nil, allowed_reason: 'Depends on the record: preview it with an id to check.')
+        others = actions.reject { |action| action[:name] == 'publish' }
+        expect(others.map { |action| action.slice(:allowed, :allowed_reason) }).to all(eq(allowed: true))
+      end
+
+      it 'evaluates it against the record when an id is given' do
+        expect(call_action(resource: 'gadget', id: gadget.id).structured_content[:actions]
+                 .find { |action| action[:name] == 'publish' }).to include(allowed: false)
+        expect(text_of(call_action(resource: 'gadget', action: 'publish', id: gadget.id)))
+          .to eq('Not authorized to publish? Gadget')
+        expect(call_action(resource: 'gadget', action: 'publish', id: create(:gadget, label: 'Knob').id)
+                 .structured_content[:status]).to eq('preview')
+      end
+    end
+
     it 'lists none for a resource that declares none' do
       expect(call_action(resource: 'admin').structured_content).to eq(resource: 'admin', actions: [])
     end

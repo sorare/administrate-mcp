@@ -103,14 +103,15 @@ module Administrate
           params.dig(key.to_s, :filename) || "#{key}.txt"
         end
 
-        def summary(allowed:)
+        def summary(allowed:, allowed_reason: nil)
           {
             name:,
             description:,
             on: member? ? 'one record (give its id)' : 'the resource (no id)',
             reversible: reversible?,
             params: params_schema,
-            allowed:
+            allowed:,
+            **({ allowed_reason: } if allowed_reason)
           }
         end
 

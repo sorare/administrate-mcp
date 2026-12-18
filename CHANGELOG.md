@@ -28,6 +28,10 @@ minor release may change behaviour a host depends on; the entry says so when it 
   preview and at the run, instead of an HTTP 403 with `X-Auth-Error: forbidden` on the whole
   response. MCP clients read that 403 as a broken sign-in. A credential without the `write` scope
   still answers 403.
+- Listing a resource's actions without an `id` no longer fails as a whole when a member action's
+  predicate reads the record and raises on the model class. That action is listed with
+  `allowed: null` and an `allowed_reason`; the others are listed as usual. The preview and the run
+  still check the predicate on the record.
 
 ### Changed
 

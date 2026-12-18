@@ -331,6 +331,9 @@ and `preview_token`.
    runs on one record or on the resource, `reversible`, the JSON schema of its params, and
    `allowed`, what `config.authorization` says for this admin (`null` when it cannot tell, see
    [Authorization](#authorization)). With an `id`, it lists only the actions on one record.
+   Without an `id`, a member action's predicate gets the model class; a predicate that needs a
+   record and raises on the class is listed as `allowed: null` with an `allowed_reason`, and the
+   other actions are listed as usual. The preview, which takes the `id`, checks it on the record.
 2. **Preview.** With `action` and without `preview_token`, nothing runs. The tool checks the target
    (an `id` for a member action, none for a collection action), the params and the authorization,
    and answers what will run:
