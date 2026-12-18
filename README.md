@@ -284,6 +284,7 @@ Each one names a change you make in a dashboard:
 | `missing_view` | a result the person needed to browse, compare or act on would be better as a [tool view](docs/tool-views.md) |
 | `write_rejected` | a write tool refused a change the person needed: an attribute missing from the form, a role, an action the admin does not route |
 | `write_mismatch` | a write tool previewed or saved something other than what the caller asked for |
+| `missing_action` | the person asked for an admin action no tool offers, such as a button, an upload or a batch action |
 | `other` | anything the categories above do not cover |
 
 A report arrives with the category, the resource it concerns and the client's own account of what it

@@ -37,7 +37,8 @@ RSpec.describe Administrate::MCP::Feedback do
         'other' => 5,
         'missing_view' => 6,
         'write_rejected' => 7,
-        'write_mismatch' => 8
+        'write_mismatch' => 8,
+        'missing_action' => 9
       )
       expect(described_class.statuses).to eq('pending' => 0, 'accepted' => 1, 'rejected' => 2, 'shipped' => 3)
     end
