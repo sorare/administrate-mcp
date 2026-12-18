@@ -12,6 +12,9 @@ module Administrate
         INVALID_ERROR = 'This preview_token was not issued for these arguments, or it expired: preview the action ' \
                         'again and ask for a new yes'
         USED_ERROR = 'This preview_token has already run: preview the action again and ask for a new yes'
+        FORGETFUL_STORE_ERROR = 'config.actions.token_store did not keep the claim on a preview_token, so the ' \
+                                'token could run again. Use a store that keeps its entries and is shared by every ' \
+                                'process serving the MCP endpoint, not ActiveSupport::Cache::NullStore'
 
         class << self
           def generate(action:, admin:, arguments:)
@@ -36,7 +39,10 @@ module Administrate
           private
 
           def claim(token)
-            store.write(claim_key(token), true, unless_exist: true, expires_in: ttl)
+            claimed = store.write(claim_key(token), true, unless_exist: true, expires_in: ttl)
+            raise ConfigurationError, FORGETFUL_STORE_ERROR if claimed && !store.exist?(claim_key(token))
+
+            claimed
           end
 
           def store

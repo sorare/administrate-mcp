@@ -27,7 +27,7 @@ note below.
   `scope:` and `view:` options are removed: use `description`, `param` and `reversible:`, and the
   resource view renders every action.
 - **Breaking:** an action's answer is `{ status: "done", resource, action, record: { id, name } }`,
-  plus `messages`, `file`, `page` or `data`, instead of `{ status: "ok", model, id, action }`. A
+  plus `messages`, `redirected_to`, `file`, `page` or `data`, instead of `{ status: "ok", model, id, action }`. A
   failure's message is wrapped in a sentence telling the client the token is spent.
 - **Breaking:** `uploads_prepare` takes the action's `resource` and `action` instead of its tool
   name.
@@ -72,6 +72,8 @@ controller already does the work can drop `run` to go through the controller; se
   `optional:` and `filename:`. A file param takes the text of the file or
   `{ filename, content | base64 }`.
 - `excluded_envs:` keeps an action out of the listing and refuses it in the named environments.
+- A token store that does not keep the claim on a `preview_token`, such as `ActiveSupport::Cache::NullStore`,
+  fails the run with a configuration error instead of letting the token run again.
 - `mcp_excluded_action name, reason:` records a custom route kept out of the MCP on purpose.
 - `Administrate::MCP::Actions::Coverage`, for a host spec that fails when a custom admin route is
   neither declared nor excluded, with a baseline of routes still undecided.

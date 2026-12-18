@@ -148,7 +148,7 @@ RSpec.describe Administrate::MCP::Tools::AdminResourceAction do
 
       expect(response.structured_content).to eq(
         status: 'done', resource: 'gadget', action: 'polish', record: { id: gadget.id, name: 'Dial (matte)' },
-        messages: ['Gadget polished through the MCP']
+        messages: ['Gadget polished through the MCP'], redirected_to: '/console'
       )
       expect(gadget.reload.label).to eq('Dial (matte)')
     end
@@ -162,6 +162,17 @@ RSpec.describe Administrate::MCP::Tools::AdminResourceAction do
 
       expect(text_of(response)).to eq(Administrate::MCP::Actions::PreviewToken::USED_ERROR)
       expect(gadget.reload.label).to eq('Dial (matte)')
+    end
+
+    it 'refuses to run with a token store that keeps nothing, so a token cannot run twice' do
+      arguments = { resource: 'gadget', action: 'polish', id: gadget.id, params: { finish: 'matte' } }
+      preview_token = preview_token_for(**arguments)
+      Administrate::MCP.config.actions.token_store = ActiveSupport::Cache::NullStore.new
+
+      response = call_action(**arguments, preview_token:)
+
+      expect(text_of(response)).to include(Administrate::MCP::Actions::PreviewToken::FORGETFUL_STORE_ERROR)
+      expect(gadget.reload.label).to eq('Dial')
     end
 
     it 'refuses a token previewed for other arguments' do

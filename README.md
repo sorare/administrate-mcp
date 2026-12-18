@@ -399,10 +399,13 @@ The engine then reads the response:
 | answers any other 4xx or 5xx status | a refusal: nothing ran, and the token can be used again |
 | sends a file (`send_data`, `send_file`, or any non-HTML body) | done, with the file |
 | renders an HTML page | done, with the text of its `<main>`, or of its `<body>` |
-| redirects, with or without `flash[:notice]` or `flash[:success]` | done, with the notices |
+| redirects, with or without `flash[:notice]` or `flash[:success]` | done, with the notices and the path it redirected to, as `redirected_to` |
 
 So a controller must report a failure with `alert` (or `error`), never with `notice`: a failure
 reported as a notice reads as done, and the client tells the person the action worked.
+A redirect without any flash also reads as done. If `sign_in` does not sign the admin in where your
+controllers look, their authentication redirects to the sign-in page, nothing runs, and the answer
+is done with that page as `redirected_to`: check it once, on the first routed action you declare.
 
 ```ruby
 class Admin::OrdersController < Admin::ApplicationController
@@ -475,8 +478,10 @@ the current admin from, set it there. Until it is set, running a routed action i
 configuration error, rather than dispatching a request that a sign-in redirect would answer as done.
 Previews and actions with `run` do not need it.
 
-The token store must be shared by every process that serves the MCP endpoint, so that a token used
-on one cannot run again on another: a cache in memory does for one process only.
+The token store must keep its entries and be shared by every process that serves the MCP endpoint,
+so that a token used on one cannot run again on another: a cache in memory does for one process
+only. A store that keeps nothing, such as `ActiveSupport::Cache::NullStore`, fails every run with a
+configuration error rather than let a token run twice.
 
 ### Excluded environments
 

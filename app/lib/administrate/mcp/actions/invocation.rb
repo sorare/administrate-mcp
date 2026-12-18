@@ -89,8 +89,8 @@ module Administrate
           return failed(outcome.alerts, { messages: outcome.notices.presence }.compact.presence) if outcome.alerts.any?
           return refused(outcome.status) if outcome.status >= 400
 
-          done(record: reloaded(@record), messages: outcome.notices.presence, file: outcome.file,
-               page: outcome.page.presence)
+          done(record: reloaded(@record), messages: outcome.notices.presence, redirected_to: path_of(outcome.location),
+               file: outcome.file, page: outcome.page.presence)
         end
 
         def ran_block
@@ -117,6 +117,10 @@ module Administrate
             record: record_summary(record),
             **details
           }.compact)
+        end
+
+        def path_of(location)
+          location && URI(location).request_uri
         end
 
         def reloaded(record)
