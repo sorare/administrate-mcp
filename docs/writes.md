@@ -68,7 +68,8 @@ limits) does not see them.
 - A record that can wait in a draft state is created in it: a boolean column named in
   `config.writes.live_flags` (`active enabled published live`) must be false, and an enum or AASM
   state with a value in `config.writes.draft_states` (`draft unpublished inactive pending created`)
-  must hold one. Going live is an update of its own, whose preview says so.
+  must hold one, when the form sets that column. Going live is an update of its own, whose preview
+  says so.
 
 - A `Polymorphic` field takes the GlobalID of a record of one of its `classes`.
 

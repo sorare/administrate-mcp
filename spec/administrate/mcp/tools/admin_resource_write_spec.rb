@@ -143,6 +143,14 @@ RSpec.describe Administrate::MCP::Tools::AdminResourceWrite do
       )
     end
 
+    it 'creates a record live when its form cannot set the state it would wait in' do
+      arguments = { attributes: }
+
+      call_tool(**arguments, preview_token: token_for(**arguments))
+
+      expect(Article.sole).to have_attributes(live: true, status: 'draft')
+    end
+
     it 'shows the attributes the MCP never reads as filtered' do
       read_back = data_of(call_tool(attributes: attributes.merge('internal_note' => 'n',
                                                                  'passcode' => 'p')))[:read_back]

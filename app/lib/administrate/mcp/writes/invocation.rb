@@ -77,7 +77,7 @@ module Administrate
         end
 
         def draft_state_errors(record)
-          live = DraftState.live_attributes(record)
+          live = DraftState.live_attributes(record).slice(*form_attribute_names)
           return [] if live.empty?
 
           attributes = live.map { |name, value| "#{name} to #{value.to_json}" }.join(' and ')
@@ -97,6 +97,12 @@ module Administrate
 
         def shown_changes(outcome)
           changes(outcome.changes.merge(association_changes(outcome.record)))
+        end
+
+        def form_attribute_names
+          @resource.dashboard.permitted_attributes(:create).flat_map do |attribute|
+            attribute.is_a?(Hash) ? attribute.keys : attribute
+          end.map(&:to_s)
         end
 
         def instruction(outcome)

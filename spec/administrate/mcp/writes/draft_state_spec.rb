@@ -3,11 +3,11 @@
 RSpec.describe Administrate::MCP::Writes::DraftState do
   describe '.live_attributes' do
     it 'names a state enum out of its draft value' do
-      expect(described_class.live_attributes(Article.new(status: :published))).to eq('status' => 'draft')
+      expect(described_class.live_attributes(Article.new(status: :published, live: false))).to eq('status' => 'draft')
     end
 
     it 'names nothing for a record in its draft value' do
-      expect(described_class.live_attributes(Article.new(status: :draft))).to be_empty
+      expect(described_class.live_attributes(Article.new(status: :draft, live: false))).to be_empty
     end
 
     it 'names nothing for a model without a draft state' do

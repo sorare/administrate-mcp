@@ -34,6 +34,7 @@ ActiveRecord::Schema[8.1].define(version: 0) do
     t.uuid :subject_id
     t.string :edit_token
     t.jsonb :subtitle
+    t.boolean :live, null: false, default: true
     t.timestamps
   end
 
