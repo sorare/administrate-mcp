@@ -71,6 +71,17 @@ module Administrate
 
           private
 
+          def audited_arguments(args)
+            return args unless args[:attributes].is_a?(Hash)
+
+            hidden = Writes::Resource.find!(args[:resource]).hidden_attributes
+            args.merge(attributes: args[:attributes].to_h do |name, value|
+              [name, hidden.include?(name.to_s) ? Writes::Invocation::FILTERED : value]
+            end)
+          rescue Administrate::MCP::Error
+            args
+          end
+
           def check_roles!(admin, resource: nil, id: nil, **)
             super
             Writes::Resource.find!(resource).route!(id.present? ? 'update' : 'create')

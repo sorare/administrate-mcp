@@ -47,7 +47,7 @@ module Administrate
 
           def named_properties(name, field, values)
             return [[name.keys.first.to_s, polymorphic_property]] if field.is_a?(Administrate::Field::Polymorphic)
-            return name.keys.map { |key| [key.to_s, { type: 'array' }] } if name.is_a?(Hash)
+            return name.keys.map { |key| [key.to_s, nested_property(field, values[key.to_s])] } if name.is_a?(Hash)
 
             [[name.to_s, property(field, values[name.to_s])]]
           end
@@ -58,6 +58,11 @@ module Administrate
             return select_property(field) if field.is_a?(Administrate::Field::Select)
 
             builtin_property(field)
+          end
+
+          def nested_property(field, value)
+            settings = Administrate::MCP.config.writes.field_settings(field.class)
+            settings&.schema ? registered_property(settings.schema, field, value) : { type: 'array' }
           end
 
           def builtin_property(field)

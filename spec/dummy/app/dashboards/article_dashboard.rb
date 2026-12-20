@@ -17,11 +17,14 @@ class ArticleDashboard < Administrate::BaseDashboard
     subject: Field::Polymorphic.with_options(classes: %w[Widget Gadget]),
     internal_note: Field::String,
     passcode: Field::Password,
+    widgets: Field::HasMany,
+    subtitle: TranslationsField,
     created_at: Field::DateTime,
     updated_at: Field::DateTime
   }.freeze
 
   COLLECTION_ATTRIBUTES = %i[id title status].freeze
   SHOW_PAGE_ATTRIBUTES = %i[id title body status metadata published_at author subject].freeze
-  FORM_ATTRIBUTES = %i[title body status metadata published_at author subject internal_note passcode].freeze
+  FORM_ATTRIBUTES = %i[title body status metadata published_at author subject internal_note passcode
+                       widgets subtitle].freeze
 end

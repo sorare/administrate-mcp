@@ -13,12 +13,12 @@ module Administrate
       # too. Its request carries `request.env['administrate_mcp.preview']`. `submit` runs the action
       # itself. Neither renders a view: the response tells how it went. A redirect saved, unless the
       # record holds errors or the admin flashes an alert while sending elsewhere than a record; a
-      # response that renders, or a record with errors, saved nothing; a redirect with an alert
-      # elsewhere may have saved.
+      # 4xx response, or a record with errors, saved nothing; any other response may have saved.
       class FormSubmission
         Outcome = Struct.new(:record, :status, :errors, :warnings, :changes, :unknown_attributes, :unsaved,
                              keyword_init: true)
         MISSING_PARAMETER_ERROR = 'The admin form always sends %<param>s: give it too'
+        POLYMORPHIC_CLASS_ERROR = '%<name>s takes the GlobalID of a record of one of %<classes>s'
         CONSTRAINTS_ERROR = 'The route of this %<action>s does not accept the request the engine built: one of its ' \
                             'constraints refuses it, so nothing was written. Check config.actions.host and ' \
                             'config.actions.sign_in'
@@ -167,7 +167,7 @@ module Administrate
             status: controller.response.status,
             errors: [*unsaved_errors(controller),
                      *flash_messages(controller)].presence || [failure_message(controller)],
-            unsaved: !controller.response.redirect? || unsaved_errors(controller).present?
+            unsaved: unsaved_errors(controller).present? || controller.response.client_error?
           )
         end
 
@@ -227,7 +227,13 @@ module Administrate
         end
 
         def form_attributes
-          @attributes.to_h { |name, value| [name, form_value(field_class(name), value)] }
+          @attributes.to_h do |name, value|
+            field_class = field_class(name)
+            if field_class.is_a?(Class) && field_class <= Administrate::Field::Polymorphic
+              check_polymorphic!(name, value)
+            end
+            [name, form_value(field_class, value)]
+          end
         end
 
         def form_value(field_class, value)
@@ -237,6 +243,16 @@ module Administrate
           return value unless value.is_a?(String)
 
           { 'type' => Administrate::Field::Polymorphic.to_s, 'value' => value }
+        end
+
+        def check_polymorphic!(name, value)
+          classes = @resource.dashboard_class::ATTRIBUTE_TYPES[name.to_sym].try(:options).to_h[:classes]
+          return if classes.blank? || value.blank?
+
+          model_name = GlobalID.parse(value)&.model_name
+          return if Array(classes).map(&:to_s).include?(model_name)
+
+          raise InvalidArgumentError, format(POLYMORPHIC_CLASS_ERROR, name:, classes: Array(classes).join(', '))
         end
 
         def field_class(name)

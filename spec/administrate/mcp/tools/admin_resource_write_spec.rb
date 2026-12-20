@@ -113,7 +113,9 @@ RSpec.describe Administrate::MCP::Tools::AdminResourceWrite do
           'author_id' => { type: 'string' },
           'subject' => { type: 'string', description: 'The GlobalID of the record, such as gid://dummy/Model/<id>' },
           'internal_note' => { type: 'string' },
-          'passcode' => { type: 'string' }
+          'passcode' => { type: 'string' },
+          'widget_ids' => { type: 'array' },
+          'subtitle' => TranslationsField::SCHEMA
         }
       )
     end
@@ -146,6 +148,54 @@ RSpec.describe Administrate::MCP::Tools::AdminResourceWrite do
                                                                  'passcode' => 'p')))[:read_back]
 
       expect(read_back).to include('internal_note' => '[FILTERED]', 'passcode' => '[FILTERED]')
+    end
+
+    it 'posts a field whose form sends one input per key as a hash' do
+      arguments = { attributes: attributes.merge('subtitle' => { 'en' => 'Notes', 'fr' => 'Notes de version' }) }
+
+      call_tool(**arguments, preview_token: token_for(**arguments))
+
+      expect(Article.sole.subtitle).to eq('en' => 'Notes', 'fr' => 'Notes de version')
+    end
+
+    it 'shows only the columns behind the attributes of the dashboard' do
+      arguments = { attributes: }
+
+      read_back = data_of(call_tool(**arguments, preview_token: token_for(**arguments)))[:read_back]
+
+      expect(Article.sole.edit_token).to be_present
+      expect(read_back).not_to include('edit_token')
+    end
+
+    it 'hides the attributes the MCP never reads from the audit of the call' do
+      audited = []
+      original = Administrate::MCP.config.on_tool_call
+      Administrate::MCP.config.on_tool_call = ->(arguments:, **) { audited << arguments }
+
+      call_tool(attributes: attributes.merge('passcode' => 'secret'))
+
+      expect(audited.sole[:attributes]).to include('passcode' => '[FILTERED]', 'title' => 'Launch notes')
+    ensure
+      Administrate::MCP.config.on_tool_call = original
+    end
+
+    it 'refuses the GlobalID of a record of a class the polymorphic field does not take' do
+      response = call_tool(attributes: attributes.merge('subject' => admin.to_global_id.to_s))
+
+      expect(text_of(response)).to eq(format(Administrate::MCP::Writes::FormSubmission::POLYMORPHIC_CLASS_ERROR,
+                                             name: 'subject', classes: 'Widget, Gadget'))
+    end
+
+    it 'keeps the token spent when the admin renders after saving' do
+      token = token_for(attributes:)
+      allow_any_instance_of(Console::ArticlesController).to receive(:redirect_to) do |controller| # rubocop:disable RSpec/AnyInstance
+        controller.head(:ok)
+      end
+
+      call_tool(attributes:, preview_token: token)
+
+      expect(text_of(call_tool(attributes:, preview_token: token)))
+        .to eq(Administrate::MCP::Writes::PreviewToken::USED_ERROR)
     end
 
     it 'shows a time in every configured zone' do
@@ -189,6 +239,18 @@ RSpec.describe Administrate::MCP::Tools::AdminResourceWrite do
 
   describe 'an update' do
     let(:article) { create(:article, title: 'Draft notes') }
+
+    it 'shows the records an association gains or loses as their ids' do
+      kept, dropped, added = create_list(:widget, 3)
+      article.widgets = [kept, dropped]
+      arguments = { id: article.id, attributes: { 'widget_ids' => [kept.id, added.id] } }
+
+      changes = data_of(call_tool(**arguments))[:changes]
+      written = data_of(call_tool(**arguments, preview_token: token_for(**arguments)))[:changes]
+
+      expected = { 'widget_ids' => { before: [kept.id, dropped.id].sort, after: [kept.id, added.id].sort } }
+      expect([changes, written]).to all(eq(expected))
+    end
 
     it 'previews the changes without making them' do
       response = call_tool(id: article.id, attributes: { 'title' => 'Renamed' })

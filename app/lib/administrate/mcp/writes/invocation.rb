@@ -8,8 +8,10 @@ module Administrate
       # answers the record the admin would create, or the changes it would make to the record, with a
       # token for those exact arguments and, for an update, that state of the record. With that token
       # it submits them to the admin for real. Every check is the admin's: the fields of its form, its
-      # policy, its validations and its controller. An attribute the MCP never reads (MCP_SKIPPED_ATTRIBUTES,
-      # a skipped field class, an encrypted attribute) is shown as FILTERED.
+      # policy, its validations and its controller. Only the columns behind the dashboard's attributes are
+      # shown, and an association set through the form (such as `tag_ids`) is shown as the ids before and
+      # after. An attribute the MCP never reads (MCP_SKIPPED_ATTRIBUTES, a skipped field class, an
+      # encrypted attribute) is shown as FILTERED.
       class Invocation
         NO_ATTRIBUTES_ERROR = 'Give the attributes to write: attributes_schema lists those the admin form sets'
         NO_CHANGE_ERROR = 'These attributes change nothing on the record'
@@ -69,7 +71,7 @@ module Administrate
           unknown = outcome.unknown_attributes.to_a
           return [format(OUTSIDE_ADMIN_FORM_ERROR, names: unknown.join(', '))] if unknown.any?
           return outcome.errors if outcome.errors.any?
-          return (outcome.changes.empty? ? [NO_CHANGE_ERROR] : []) if @record
+          return (shown_changes(outcome).empty? ? [NO_CHANGE_ERROR] : []) if @record
 
           draft_state_errors(outcome.record)
         end
@@ -88,9 +90,13 @@ module Administrate
             instruction: instruction(outcome),
             preview_token: PreviewToken.generate(**token_scope, fingerprint:),
             expires_in_minutes: Actions::PreviewToken.ttl / 60,
-            changes: (changes(outcome.changes) if @record),
+            changes: (changes(outcome.changes.merge(association_changes(outcome.record))) if @record),
             read_back: (read_back(outcome.record) unless @record)
           }.compact
+        end
+
+        def shown_changes(outcome)
+          changes(outcome.changes.merge(association_changes(outcome.record)))
         end
 
         def instruction(outcome)
@@ -108,7 +114,7 @@ module Administrate
         end
 
         def submit
-          before = @record&.attributes
+          before = @record&.attributes&.merge(association_values(@record))
           outcome = submission.submit
           return written(outcome, before) if outcome.errors.empty?
           return invalid([*outcome.errors, MAYBE_SAVED_ERROR], outcome.record) unless outcome.unsaved
@@ -132,13 +138,29 @@ module Administrate
             status: before ? 'updated' : 'created',
             id: record.id,
             admin_url: FieldSerializer.admin_url_for(record),
-            changes: (changes(differences(before, record.attributes)) if before),
+            changes: (changes(differences(before, record.attributes.merge(association_values(record)))) if before),
             read_back: (read_back(record) unless before)
           }.compact
         end
 
         def differences(before, after)
           after.to_h { |name, value| [name, [before[name], value]] }.reject { |_, (old, new)| old == new }
+        end
+
+        def association_names
+          @association_names ||= @attributes.keys.select do |name|
+            name.end_with?('_ids') && @resource.model_class.reflect_on_association(name.delete_suffix('_ids').pluralize)
+          end
+        end
+
+        def association_values(record)
+          association_names.index_with { |name| Array.wrap(record.public_send(name)).map(&:to_s).sort }
+        end
+
+        def association_changes(record)
+          return {} unless record
+
+          differences(association_values(@record), association_values(record))
         end
 
         def submission
@@ -150,7 +172,7 @@ module Administrate
         end
 
         def fingerprint
-          PreviewToken.fingerprint(@record.class.find(@record.id)) if @record
+          PreviewToken.fingerprint(@resource.find_record!(@record.id)) if @record
         end
 
         def invalid(errors, record = nil)
@@ -166,7 +188,7 @@ module Administrate
         end
 
         def changes(changes)
-          changes.except(*TIMESTAMPS).to_h do |name, (before, after)|
+          changes.slice(*shown_names).to_h do |name, (before, after)|
             next [name, { before: FILTERED, after: FILTERED }] if hidden?(name)
 
             [name, { before: value(before), after: value(after) }]
@@ -174,9 +196,13 @@ module Administrate
         end
 
         def read_back(record)
-          record.attributes.except(*TIMESTAMPS).compact.to_h do |name, value|
+          record.attributes.slice(*shown_names).compact.to_h do |name, value|
             [name, hidden?(name) ? FILTERED : value(value)]
           end
+        end
+
+        def shown_names
+          @shown_names ||= @resource.shown_columns - TIMESTAMPS + association_names
         end
 
         def hidden?(name)

@@ -3,6 +3,10 @@
 class Article < ApplicationRecord
   belongs_to :author, class_name: 'Admin', optional: true
   belongs_to :subject, polymorphic: true, optional: true
+  has_many :article_widgets, dependent: :delete_all
+  has_many :widgets, through: :article_widgets
+
+  before_create { self.edit_token ||= SecureRandom.hex(8) }
 
   enum :status, { draft: 0, published: 1 }
 

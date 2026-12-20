@@ -32,7 +32,14 @@ ActiveRecord::Schema[8.1].define(version: 0) do
     t.string :passcode
     t.string :subject_type
     t.uuid :subject_id
+    t.string :edit_token
+    t.jsonb :subtitle
     t.timestamps
+  end
+
+  create_table :article_widgets, id: :uuid, force: :cascade do |t|
+    t.uuid :article_id, null: false
+    t.uuid :widget_id, null: false
   end
 
   create_table :gadgets, id: :uuid, force: :cascade do |t|

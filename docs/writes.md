@@ -36,10 +36,23 @@ attributes. It writes once, within `config.actions.preview_ttl`, and is refused 
 changed. Its single use is kept in `config.actions.token_store`, the store action tokens use, with
 the same requirements: see [Action settings](../README.md#action-settings).
 
+**A preview runs your code.** It runs the controller's before_actions, the form's attribute
+assignment and the model's validation callbacks, for real. The rolled-back transaction only undoes
+database writes on the model's own connection. It does not undo:
+
+- jobs enqueued or mails delivered later, unless they enqueue after the transaction commits;
+- HTTP calls and other external effects;
+- writes on another database or connection, or from another thread.
+
 The preview request carries `request.env['administrate_mcp.preview'] = true` as well as
-`request.env['administrate_mcp.action']`. A controller whose before_actions have side effects
-outside the database (audit logs written elsewhere, external calls) skips them on a preview. The
-rolled-back transaction only undoes database writes on the model's connection.
+`request.env['administrate_mcp.action']`. A controller or callback with side effects outside the
+database skips them on a preview.
+
+The preview replaces the controller's `create` and `update`. Checks or side effects a host adds in
+those two methods run at the write only, not in the preview.
+
+Requests go to the controller in the process, so the host's Rack middleware (IP allowlists, rate
+limits) does not see them.
 
 ## What the engine checks
 
@@ -57,14 +70,31 @@ rolled-back transaction only undoes database writes on the model's connection.
   state with a value in `config.writes.draft_states` (`draft unpublished inactive pending created`)
   must hold one. Going live is an update of its own, whose preview says so.
 
+- A `Polymorphic` field takes the GlobalID of a record of one of its `classes`.
+
 The controller's refusal answers a tool error: a 401 or 403, `Administrate::NotAuthorizedError`, or a
 redirect with an alert at the preview.
 
+A write that fails with a 4xx, or with errors on the record, saved nothing, and its token can write
+again. Any other failure may have saved, so its token stays spent.
+
+Records are looked up in the dashboard's `MCP_BASE_SCOPE`, as the read tools look them up.
+
+Two updates of one record previewed separately can both pass the record check if they are written
+at the same time. The check covers the record's own columns, not its associations.
+
+`config.writes.rejected_models` should list every model that grants admin access, such as a model
+that assigns roles.
+
 ## What the answers show
 
-`read_back` and `changes` list the record's columns, except `id` and timestamps. A column in
-`MCP_SKIPPED_ATTRIBUTES`, a field of a skipped class (`Administrate::Field::Password` by default) or
-an encrypted attribute is shown as `[FILTERED]`. A time is shown in each zone of
+`read_back` and `changes` list the columns behind the dashboard's `ATTRIBUTE_TYPES` (a
+`belongs_to` shows its foreign key, and its type column when polymorphic), except `id` and
+timestamps. Other columns are never shown. An association the form sets through ids (`HasMany`,
+such as `tag_ids`) is shown as the sorted ids before and after. Nested attributes are not shown. A
+column in `MCP_SKIPPED_ATTRIBUTES`, a field of a skipped class (`Administrate::Field::Password` by
+default) or an encrypted attribute is shown as `[FILTERED]`, and is filtered from the arguments the
+`on_tool_call` hook receives. A time is shown in each zone of
 `config.writes.time_zones` (`{ 'utc' => 'UTC' }` by default).
 
 ## Host field classes
@@ -81,6 +111,9 @@ c.writes.register_field(
   schema: ->(field) { field.schema } # the field as the form builds it
 )
 ```
+
+A field whose `permitted_attribute` is a hash of keys (one input per key, such as a field per
+locale) posts a hash. It is described as an array unless its class registers a schema.
 
 A registered schema is narrowed to the `oneOf` variant the given value picks, and the parts it
 repeats are written once under `$defs`.

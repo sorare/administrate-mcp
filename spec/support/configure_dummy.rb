@@ -20,6 +20,7 @@ module ConfigureDummy
       c.actions.sign_in = ->(env, admin) { env['dummy.admin'] = admin }
       c.writes.enabled = true
       c.writes.register_field('MetadataField', form_value: lambda(&:to_json), schema: lambda(&:schema))
+      c.writes.register_field('TranslationsField', schema: ->(_field) { TranslationsField::SCHEMA })
     end
   end
 end

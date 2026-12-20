@@ -8,6 +8,8 @@ module Administrate
       # resource is writable when the admin routes the action, its model is not one of
       # `config.writes.rejected_models`, and its dashboard does not list the current environment in
       # MCP_WRITE_EXCLUDED_ENVS. Everything else is the admin's: its form, its controller, its policy.
+      # A record is looked up in MCP_BASE_SCOPE, as the read tools look it up, and the tool shows only the
+      # columns behind the dashboard's attributes.
       class Resource
         UNKNOWN_ERROR = 'resource %<name>s is not an admin resource: give the name admin_resource_list_resources ' \
                         'answers'
@@ -18,13 +20,13 @@ module Administrate
         NOT_FOUND_ERROR = 'No %<resource>s has the id %<id>s: give the id that admin_resource_show answers, never ' \
                           'a slug'
 
-        attr_reader :name, :model_class, :dashboard_class
+        attr_reader :name, :model_class, :dashboard_class, :entry
 
         def self.find!(name)
           entry = DashboardRegistry.find(name)
           raise InvalidArgumentError, format(UNKNOWN_ERROR, name: name.to_s.inspect) unless entry
 
-          new(entry.model_class.name.underscore, entry.model_class, entry.dashboard_class).tap(&:check_writable!)
+          new(entry).tap(&:check_writable!)
         end
 
         def self.rejected?(model_class)
@@ -32,10 +34,11 @@ module Administrate
           model_class.ancestors.any? { |ancestor| names.include?(ancestor.name) }
         end
 
-        def initialize(name, model_class, dashboard_class)
-          @name = name
-          @model_class = model_class
-          @dashboard_class = dashboard_class
+        def initialize(entry)
+          @entry = entry
+          @model_class = entry.model_class
+          @dashboard_class = entry.dashboard_class
+          @name = model_class.name.underscore
         end
 
         def dashboard
@@ -57,7 +60,12 @@ module Administrate
         end
 
         def find_record!(id)
-          model_class.find_by(id:) || raise(InvalidArgumentError, format(NOT_FOUND_ERROR, resource: name, id:))
+          entry.scope.find_by(id:) || raise(InvalidArgumentError, format(NOT_FOUND_ERROR, resource: name, id:))
+        end
+
+        def shown_columns
+          @shown_columns ||= dashboard_class::ATTRIBUTE_TYPES.keys.flat_map { |attribute| columns_of(attribute) } &
+                             model_class.column_names
         end
 
         def hidden_attributes
@@ -73,6 +81,13 @@ module Administrate
         end
 
         private
+
+        def columns_of(attribute)
+          reflection = model_class.reflect_on_association(attribute)
+          return [attribute.to_s] unless reflection&.belongs_to?
+
+          [reflection.foreign_key.to_s, (reflection.foreign_type.to_s if reflection.polymorphic?)].compact
+        end
 
         def excluded_environments
           return [] unless dashboard_class.const_defined?(:MCP_WRITE_EXCLUDED_ENVS, false)
