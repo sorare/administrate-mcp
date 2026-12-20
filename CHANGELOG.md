@@ -8,6 +8,20 @@ minor release may change behaviour a host depends on; the entry says so when it 
 
 ## [Unreleased]
 
+### Added
+
+- `admin_resource_write`, opt-in with `config.writes.enabled`: creates or updates a record through
+  the resource's own Administrate controller, as its form posts, in two calls. The preview runs the
+  controller with `create`/`update` building, authorizing and validating the record in a rolled-back
+  transaction, and answers the record or the before/after of each change; the write needs the
+  preview's token, bound to the admin, the arguments and the record's state, and usable once. See
+  [docs/writes.md](docs/writes.md).
+- `config.writes`: `rejected_models`, `time_zones`, `live_flags`, `draft_states` and
+  `register_field(class_name, form_value:, schema:)`.
+- `MCP_WRITE_EXCLUDED_ENVS` on a dashboard keeps `admin_resource_write` off its resource in those
+  environments.
+- Preview requests carry `request.env['administrate_mcp.preview']`.
+
 ## [0.8.1] - 2026-12-18
 
 ### Added

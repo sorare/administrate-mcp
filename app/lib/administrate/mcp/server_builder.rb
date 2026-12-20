@@ -20,6 +20,8 @@ module Administrate
 
       ACTION_TOOL = 'Administrate::MCP::Tools::AdminResourceAction'
 
+      WRITE_TOOL = 'Administrate::MCP::Tools::AdminResourceWrite'
+
       class << self
         def build(server_context:)
           server_context[:authorization_errors] ||= []
@@ -76,6 +78,7 @@ module Administrate
           names = BUILT_IN_TOOLS.dup
           names << REPORT_IMPROVEMENT_TOOL if Administrate::MCP.config.feedback_tool
           names += action_tools(server_context)
+          names << WRITE_TOOL if write_tool?(server_context)
           names << SIDEKIQ_RETRIES_TOOL if defined?(::Sidekiq)
           names << SIDEKIQ_STATS_TOOL if defined?(::Sidekiq) && Administrate::MCP.config.sidekiq_stats_provider
           names.filter_map(&:safe_constantize)
@@ -93,6 +96,10 @@ module Administrate
           return [] unless (server_context[:scopes] || []).map(&:to_sym).include?(:write) && Actions.any?
 
           [ACTION_TOOL, (UPLOADS_PREPARE_TOOL if Actions.uploads?(server_context[:admin]))].compact
+        end
+
+        def write_tool?(server_context)
+          Administrate::MCP.config.writes.enabled && (server_context[:scopes] || []).map(&:to_sym).include?(:write)
         end
 
         def load_host_tools

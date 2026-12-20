@@ -29,21 +29,25 @@ module Administrate
             payload = token.is_a?(String) ? verifier.verified(token, purpose: purpose(action, admin)) : nil
             return INVALID_ERROR unless payload.is_a?(Hash) && payload['arguments'] == digest(arguments)
 
-            USED_ERROR unless claim(token)
+            USED_ERROR unless claim(claim_key(token))
           end
 
           def ttl
             Administrate::MCP.config.actions.preview_ttl.to_i
           end
 
-          private
-
-          def claim(token)
-            claimed = store.write(claim_key(token), true, unless_exist: true, expires_in: ttl)
-            raise ConfigurationError, FORGETFUL_STORE_ERROR if claimed && !store.exist?(claim_key(token))
+          def claim(key)
+            claimed = store.write(key, true, unless_exist: true, expires_in: ttl)
+            raise ConfigurationError, FORGETFUL_STORE_ERROR if claimed && !store.exist?(key)
 
             claimed
           end
+
+          def release(key)
+            store.delete(key)
+          end
+
+          private
 
           def store
             store = Administrate::MCP.config.actions.store

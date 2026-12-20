@@ -1,0 +1,197 @@
+# frozen_string_literal: true
+
+module Administrate
+  module MCP
+    module Writes
+      # Runs a call of `admin_resource_write`. Without a preview token it previews: it submits the
+      # attributes to the admin form of the resource without saving (FormSubmission#preview) and
+      # answers the record the admin would create, or the changes it would make to the record, with a
+      # token for those exact arguments and, for an update, that state of the record. With that token
+      # it submits them to the admin for real. Every check is the admin's: the fields of its form, its
+      # policy, its validations and its controller. An attribute the MCP never reads (MCP_SKIPPED_ATTRIBUTES,
+      # a skipped field class, an encrypted attribute) is shown as FILTERED.
+      class Invocation
+        NO_ATTRIBUTES_ERROR = 'Give the attributes to write: attributes_schema lists those the admin form sets'
+        NO_CHANGE_ERROR = 'These attributes change nothing on the record'
+        OUTSIDE_ADMIN_FORM_ERROR = 'The admin form of this record does not set %<names>s, so neither does the MCP: ' \
+                                   'attributes_schema lists those it sets'
+        DRAFT_STATE_ERROR = 'A %<resource>s can wait in a state before it goes live, and the MCP creates it in that ' \
+                            'state only: set %<attributes>s, or leave it out. Making it live is a separate update, ' \
+                            'with its own preview and its own yes, once the record has been reviewed'
+        CREATE_INSTRUCTION = 'Nothing was created. Show the full read_back to the user, then ask them: "Do I create ' \
+                             'this exactly as shown?" Call the tool again with the exact same arguments and this ' \
+                             'preview_token only after their explicit yes, given after this preview. Any change to ' \
+                             'the arguments needs a new preview and a new yes. A record that can wait in a draft, ' \
+                             'inactive or pending state is created in it: making it live is a separate update, ' \
+                             'with its own preview and its own yes.'
+        UPDATE_INSTRUCTION = 'Nothing was changed. Show every entry of changes (before and after) to the user, then ' \
+                             'ask them: "Do I apply these changes exactly as shown?" Call the tool again with the ' \
+                             'exact same arguments and this preview_token only after their explicit yes, given ' \
+                             'after this preview. Any change to the arguments, or to the record in the meantime, ' \
+                             'needs a new preview and a new yes.'
+        GOES_LIVE_INSTRUCTION = 'This update makes the record live: say so in the question, and make sure the user ' \
+                                'reviewed the record first.'
+        WRITTEN_INSTRUCTION = 'Show every warning to the user.'
+        UNIDENTIFIED_RECORD_INSTRUCTION = 'The admin saved it without showing which record it created: find it ' \
+                                          'with admin_resource_list before anything else, and never create it again.'
+        MAYBE_SAVED_ERROR = 'The admin may have saved it anyway, so this preview_token is spent: look the record up ' \
+                            'before previewing this write again'
+        TIMESTAMPS = %w[id created_at updated_at].freeze
+        FILTERED = '[FILTERED]'
+
+        Result = Struct.new(:data, :error, keyword_init: true)
+
+        def initialize(resource:, admin:, attributes:, record: nil, preview_token: nil)
+          @resource = resource
+          @admin = admin
+          @attributes = attributes.to_h.deep_stringify_keys
+          @record = record
+          @preview_token = preview_token
+        end
+
+        def call
+          return invalid([NO_ATTRIBUTES_ERROR]) if @attributes.empty?
+
+          @preview_token ? write : preview
+        end
+
+        private
+
+        def preview
+          outcome = submission.preview
+          errors = preview_errors(outcome)
+          return invalid(errors, outcome.record) if errors.any?
+
+          Result.new(data: preview_data(outcome))
+        end
+
+        def preview_errors(outcome)
+          unknown = outcome.unknown_attributes.to_a
+          return [format(OUTSIDE_ADMIN_FORM_ERROR, names: unknown.join(', '))] if unknown.any?
+          return outcome.errors if outcome.errors.any?
+          return (outcome.changes.empty? ? [NO_CHANGE_ERROR] : []) if @record
+
+          draft_state_errors(outcome.record)
+        end
+
+        def draft_state_errors(record)
+          live = DraftState.live_attributes(record)
+          return [] if live.empty?
+
+          attributes = live.map { |name, value| "#{name} to #{value.to_json}" }.join(' and ')
+          [format(DRAFT_STATE_ERROR, resource: @resource.name, attributes:)]
+        end
+
+        def preview_data(outcome)
+          {
+            status: 'preview',
+            instruction: instruction(outcome),
+            preview_token: PreviewToken.generate(**token_scope, fingerprint:),
+            expires_in_minutes: Actions::PreviewToken.ttl / 60,
+            changes: (changes(outcome.changes) if @record),
+            read_back: (read_back(outcome.record) unless @record)
+          }.compact
+        end
+
+        def instruction(outcome)
+          return CREATE_INSTRUCTION unless @record
+          return UPDATE_INSTRUCTION unless DraftState.goes_live?(@resource.model_class, outcome.changes)
+
+          "#{UPDATE_INSTRUCTION} #{GOES_LIVE_INSTRUCTION}"
+        end
+
+        def write
+          error = PreviewToken.claim_error(@preview_token, **token_scope, fingerprint:)
+          return Result.new(error:) if error
+
+          submit
+        end
+
+        def submit
+          before = @record&.attributes
+          outcome = submission.submit
+          return written(outcome, before) if outcome.errors.empty?
+          return invalid([*outcome.errors, MAYBE_SAVED_ERROR], outcome.record) unless outcome.unsaved
+
+          PreviewToken.release(@preview_token)
+          invalid(outcome.errors, outcome.record)
+        end
+
+        def written(outcome, before)
+          record = outcome.record&.reload
+          data = record ? written_data(record, before) : { status: 'created' }
+          instruction = [
+            (UNIDENTIFIED_RECORD_INSTRUCTION unless record),
+            (WRITTEN_INSTRUCTION if outcome.warnings.present?)
+          ].compact.join(' ')
+          Result.new(data: data.merge(warnings: outcome.warnings.presence, instruction: instruction.presence).compact)
+        end
+
+        def written_data(record, before)
+          {
+            status: before ? 'updated' : 'created',
+            id: record.id,
+            admin_url: FieldSerializer.admin_url_for(record),
+            changes: (changes(differences(before, record.attributes)) if before),
+            read_back: (read_back(record) unless before)
+          }.compact
+        end
+
+        def differences(before, after)
+          after.to_h { |name, value| [name, [before[name], value]] }.reject { |_, (old, new)| old == new }
+        end
+
+        def submission
+          FormSubmission.new(resource: @resource, admin: @admin, attributes: @attributes, record: @record)
+        end
+
+        def token_scope
+          { resource: @resource.name, admin: @admin, arguments: { id: @record&.id, attributes: @attributes } }
+        end
+
+        def fingerprint
+          PreviewToken.fingerprint(@record.class.find(@record.id)) if @record
+        end
+
+        def invalid(errors, record = nil)
+          Result.new(
+            error: errors.join("\n"),
+            data: {
+              status: 'invalid',
+              errors:,
+              attributes_schema: FormSchema.for(@resource.dashboard, record || @record || @resource.model_class.new,
+                                                @attributes)
+            }
+          )
+        end
+
+        def changes(changes)
+          changes.except(*TIMESTAMPS).to_h do |name, (before, after)|
+            next [name, { before: FILTERED, after: FILTERED }] if hidden?(name)
+
+            [name, { before: value(before), after: value(after) }]
+          end
+        end
+
+        def read_back(record)
+          record.attributes.except(*TIMESTAMPS).compact.to_h do |name, value|
+            [name, hidden?(name) ? FILTERED : value(value)]
+          end
+        end
+
+        def hidden?(name)
+          @hidden ||= @resource.hidden_attributes.to_set
+          @hidden.include?(name)
+        end
+
+        def value(value)
+          return value.as_json unless value.acts_like?(:time)
+
+          Administrate::MCP.config.writes.time_zones.to_h do |label, zone|
+            [label.to_s, value.in_time_zone(zone).iso8601]
+          end
+        end
+      end
+    end
+  end
+end

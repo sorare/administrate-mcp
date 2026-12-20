@@ -16,9 +16,6 @@ module Administrate
 
         TEXT_LIMIT = 20_000
 
-        NO_SIGN_IN_ERROR = 'config.actions.sign_in is not set, so the engine cannot sign the admin into the ' \
-                           'request it hands the controller. See "Declaring actions" in the README.'
-
         CONSTRAINTS_ERROR = 'The route of %<action>s does not accept the request the engine built: one of its ' \
                             'constraints refuses it, so nothing ran. Check config.actions.host and ' \
                             'config.actions.sign_in'
@@ -63,21 +60,8 @@ module Administrate
         end
 
         def request_env(route)
-          sign_in = Administrate::MCP.config.actions.sign_in
-          raise ConfigurationError, NO_SIGN_IN_ERROR unless sign_in
-
-          env = Rack::MockRequest.env_for(
-            route.path(@record&.id),
-            :method => route.verb,
-            'HTTP_HOST' => Administrate::MCP.config.actions.host_name,
-            'HTTP_ACCEPT' => 'text/html',
-            'action_dispatch.request.path_parameters' => path_parameters(route),
-            'action_dispatch.request.request_parameters' => @values.form,
-            ActionsConfiguration::REQUEST_ENV_KEY => true
-          )
-          env['rack.session'] = ActionDispatch::Request::Session.disabled(ActionDispatch::Request.new(env))
-          sign_in.call(env, @admin)
-          env
+          AdminRequest.env(admin: @admin, path: route.path(@record&.id), method: route.verb,
+                           path_parameters: path_parameters(route), form: @values.form)
         end
 
         def path_parameters(route)

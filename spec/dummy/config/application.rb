@@ -6,6 +6,7 @@ require 'rails'
 require 'active_record/railtie'
 require 'action_controller/railtie'
 require 'action_view/railtie'
+require 'global_id/railtie'
 require 'sprockets/railtie'
 
 require 'kaminari'

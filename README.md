@@ -22,6 +22,7 @@ permissions the admin UI enforces.
 - [Routes](#routes)
 - [Dashboard declarations](#dashboard-declarations)
 - [Declaring actions](#declaring-actions)
+- [Creating and updating records](#creating-and-updating-records)
 - [Presigned uploads](#presigned-uploads)
 - [Tool views](#tool-views)
 - [Authentication](#authentication)
@@ -54,6 +55,10 @@ about your application; everything host-specific goes through `Administrate::MCP
   block. Gated by the `write` scope (an API key with write access, or an OAuth token granted it) and
   the authorization predicate. A coverage helper lets a spec fail on a new custom route nobody
   decided about. See [Declaring actions](#declaring-actions).
+- Create and update through each resource's own Administrate form, opt-in, with
+  `admin_resource_write`: a preview that saves nothing and shows the record or the before/after of
+  each change, then the write with the preview's single-use token. See
+  [Creating and updating records](#creating-and-updating-records).
 - Presigned uploads for Shrine attachments, opt-in: `uploads_prepare` hands out presigned `POST`
   URLs for one action and attribute, and an action declared with `uploads:` takes an
   `<attribute>_upload_id` for each attachment attribute. The file's owner, target, expiry, real size
@@ -559,6 +564,11 @@ Remove an entry once its route is declared or excluded; `stale_baseline` fails u
 `unrouted_declarations` names a routed action no route serves (`order#refund`), and
 `unrouted_exclusions` an exclusion no route serves, both usually left behind by a renamed or removed
 route.
+
+## Creating and updating records
+
+`admin_resource_write` creates and updates records through their Administrate form, in two calls, once
+`config.writes.enabled` is set. See [docs/writes.md](docs/writes.md).
 
 ## Presigned uploads
 

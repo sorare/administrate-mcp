@@ -18,6 +18,8 @@ module ConfigureDummy
       c.persist_feedback = true
       c.register_field('PictureField', as: :attachment)
       c.actions.sign_in = ->(env, admin) { env['dummy.admin'] = admin }
+      c.writes.enabled = true
+      c.writes.register_field('MetadataField', form_value: lambda(&:to_json), schema: lambda(&:schema))
     end
   end
 end
