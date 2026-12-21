@@ -111,7 +111,7 @@ module Administrate
             reversible: reversible?,
             params: params_schema,
             allowed:,
-            **({ allowed_reason: } if allowed_reason)
+            **(allowed_reason ? { allowed_reason: } : {})
           }
         end
 

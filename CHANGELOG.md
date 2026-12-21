@@ -119,6 +119,11 @@ minor release may change behaviour a host depends on; the entry says so when it 
   cleared value.
 - A one-argument `COLLECTION_FILTERS` lambda given `false` (or anything but `true`) is refused. It
   used to be applied regardless of the value, so `{ "published": false }` listed published rows.
+- The columns of a polymorphic attribute the caller set (`subject` writes `subject_id` and
+  `subject_type`) count as requested changes, not as `unrequested_changes`.
+- The write and action tools no longer splat a value that can be nil, which raised `TypeError` on a
+  create preview and on the action listing under Ruby before 3.4.
+
 
 
 

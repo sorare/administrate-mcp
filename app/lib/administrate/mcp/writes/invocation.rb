@@ -98,7 +98,7 @@ module Administrate
             instruction: instruction(outcome),
             preview_token: PreviewToken.generate(**token_scope, fingerprint:),
             expires_in_minutes: Actions::PreviewToken.ttl / 60,
-            **(split_changes(shown_changes(outcome)) if @record),
+            **(@record ? split_changes(shown_changes(outcome)) : {}),
             read_back: (read_back(outcome.record) unless @record)
           }.compact
         end
@@ -108,7 +108,12 @@ module Administrate
         end
 
         def split_changes(changes)
-          { changes: changes.slice(*@attributes.keys), unrequested_changes: changes.except(*@attributes.keys).presence }
+          requested = requested_columns
+          { changes: changes.slice(*requested), unrequested_changes: changes.except(*requested).presence }
+        end
+
+        def requested_columns
+          @attributes.keys.flat_map { |name| [name, *@resource.columns_of(name)] }.uniq
         end
 
         def form_attribute_names
@@ -159,7 +164,7 @@ module Administrate
 
         def refused_by_alert?(outcome, record, before)
           before && record && outcome.alerts.present? &&
-            differences(before, record.attributes.merge(association_values(record))).empty?
+            written_differences(record, before).empty?
         end
 
         def written_data(record, before)
@@ -169,10 +174,13 @@ module Administrate
             id: record.id,
             record: record_summary(record),
             admin_url: FieldSerializer.admin_url_for(record),
-            **(split_changes(changes(differences(before, record.attributes.merge(association_values(record))))) if
-              before),
+            **(before ? split_changes(changes(written_differences(record, before))) : {}),
             read_back: (read_back(record) unless before)
           }.compact
+        end
+
+        def written_differences(record, before)
+          differences(before, record.attributes.merge(association_values(record)))
         end
 
         def environment

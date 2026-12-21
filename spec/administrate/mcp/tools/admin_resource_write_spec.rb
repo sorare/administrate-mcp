@@ -434,6 +434,24 @@ RSpec.describe Administrate::MCP::Tools::AdminResourceWrite do
       )
     end
 
+    it 'counts the columns of a polymorphic attribute it was given as requested changes' do
+      widget = create(:widget)
+
+      data = data_of(call_tool(id: article.id, attributes: { 'subject' => widget.to_global_id.to_s }))
+
+      expect(data[:changes].keys).to contain_exactly('subject_id', 'subject_type')
+      expect(data).not_to have_key(:unrequested_changes)
+    end
+
+    it 'counts an association it was given by ids as a requested change' do
+      widget = create(:widget)
+
+      data = data_of(call_tool(id: article.id, attributes: { 'widget_ids' => [widget.id] }))
+
+      expect(data[:changes].keys).to eq(['widget_ids'])
+      expect(data).not_to have_key(:unrequested_changes)
+    end
+
     it 'updates the record through the admin controller with the token of the preview' do
       arguments = { id: article.id, attributes: { 'title' => 'Renamed' } }
 

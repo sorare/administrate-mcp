@@ -81,14 +81,14 @@ module Administrate
           (DashboardRegistry.skipped_attributes(dashboard_class) + skipped_fields.keys + encrypted).map(&:to_s)
         end
 
-        private
-
         def columns_of(attribute)
           reflection = model_class.reflect_on_association(attribute)
           return [attribute.to_s] unless reflection&.belongs_to?
 
           [reflection.foreign_key.to_s, (reflection.foreign_type.to_s if reflection.polymorphic?)].compact
         end
+
+        private
 
         def excluded_environments
           return [] unless dashboard_class.const_defined?(:MCP_WRITE_EXCLUDED_ENVS, false)
