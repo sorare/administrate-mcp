@@ -225,12 +225,13 @@ module Administrate
           reject_unknown!('sort fields', sort, sortable_attributes(scope, dashboard))
 
           safe_direction = direction.to_s == 'asc' ? :asc : :desc
-          scope.order(sort.to_sym => safe_direction, **tie_breaker(scope, sort, safe_direction))
+          scope.order(sort.to_sym => safe_direction, **tie_breaker(scope, dashboard, sort, safe_direction))
         end
 
-        def self.tie_breaker(scope, sort, direction)
+        def self.tie_breaker(scope, dashboard, sort, direction)
           primary_key = scope.klass.primary_key
           return {} unless primary_key.is_a?(String) && scope.select_values.empty? && scope.group_values.empty?
+          return {} if DashboardRegistry.hidden_attributes(dashboard).include?(primary_key.to_sym)
 
           column = scope.klass.attribute_aliases.fetch(sort.to_s, sort.to_s)
           column == primary_key || indexed?(scope.klass, column) ? {} : { primary_key.to_sym => direction }

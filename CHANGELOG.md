@@ -38,8 +38,8 @@ minor release may change behaviour a host depends on; the entry says so when it 
   an empty field when the query read one field. It now says the query took too long, not to retry the same call and
   what to narrow. The exception still goes to `config.on_error`.
 - The pages of `admin_resource_list` sorted by a column without an index could repeat or miss records that hold the same
-  value. Those records now come in the order of the primary key. A sort an index serves is left as it is, since
-  the extra key could make it read far more rows.
+  value. Those records now come in the order of the primary key, unless the dashboard hides it. A sort an index
+  serves is left as it is, since the extra key could make it read far more rows.
 - `expand` ran one query per expanded record for each `belongs_to` its dashboard lists. It now loads them with one
   query per association.
 

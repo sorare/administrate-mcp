@@ -88,5 +88,20 @@ RSpec.describe Administrate::MCP::Search do
       expect(results).to eq([gadget])
       expect(results.to_sql).to include("\"widgets\".\"id\" = '#{widget.id}'")
     end
+
+    it 'is not compared when the MCP hides it, on the dashboard or on the one of an association' do
+      searched_widget = Administrate::Field::BelongsTo.with_options(searchable: true, searchable_fields: %w[id name])
+      stub_const('GadgetDashboard::ATTRIBUTE_TYPES', { widget: searched_widget })
+      stub_const('WidgetDashboard::MCP_SKIPPED_ATTRIBUTES', %i[id])
+      create(:gadget, widget:)
+
+      [Administrate::MCP::FastSearch, described_class].each do |search_class|
+        [widget.id, "*#{widget.id}*", "#{widget.id.first(8)}*", widget.id.first(8)].each do |query|
+          expect(search_class.new(Gadget.all, GadgetDashboard.new, query).run).to be_empty
+          expect(search_class.new(Widget.all, WidgetDashboard.new, query).run).to be_empty
+        end
+      end
+      expect(Administrate::MCP::FastSearch.new(Widget.all, WidgetDashboard.new, widget.id).run_on_primary_key).to be_nil
+    end
   end
 end

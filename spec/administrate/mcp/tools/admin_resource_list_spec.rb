@@ -459,10 +459,16 @@ RSpec.describe Administrate::MCP::Tools::AdminResourceList do
           expect(orders_of(sort: 'id', sort_direction: 'asc')).to eq(['"widgets"."id" ASC'])
         end
 
+        it 'are not ordered by a primary key the MCP hides' do
+          stub_const('WidgetDashboard::MCP_SKIPPED_ATTRIBUTES', %i[id])
+
+          expect(orders_of(sort: 'price')).to eq(['"widgets"."price" DESC'])
+        end
+
         it 'keep the order of the sort alone when the model has no single primary key' do
           allow(Widget).to receive(:primary_key).and_return(%w[id slug])
 
-          expect(described_class.tie_breaker(Widget.all, 'price', :desc)).to eq({})
+          expect(described_class.tie_breaker(Widget.all, WidgetDashboard.new, 'price', :desc)).to eq({})
         end
       end
 
