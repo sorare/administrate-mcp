@@ -164,15 +164,20 @@ module Administrate
           return nil unless relation
 
           admin = source.admin
-          unless admin.nil? || permitted?(admin, relation.klass, :index?)
-            error = "You are not authorized to list #{relation.klass.name.underscore}"
-            return serialize_has_many(source).merge(error:)
-          end
+          error = expansion_error(relation.klass, admin)
+          return serialize_has_many(source).merge(error:) if error
 
-          relation = admin_scope(admin, relation)
+          relation = DashboardRegistry.within_base_scope(admin_scope(admin, relation))
           { count: relation_count(relation), items: expanded_items(relation, admin) }
         rescue UnreadableValue
           nil
+        end
+
+        def expansion_error(model_class, admin)
+          name = model_class.name.underscore
+          return "The MCP does not expose #{name}" if DashboardRegistry.withheld?(model_class)
+
+          "You are not authorized to list #{name}" unless admin.nil? || permitted?(admin, model_class, :index?)
         end
 
         def admin_scope(admin, relation) = admin ? authorization.scope(admin, relation) : relation
@@ -192,11 +197,19 @@ module Administrate
 
         def expanded_items(relation, admin)
           related_records = relation.limit(MAX_EXPAND_ITEMS)
-          dashboard_class = "#{relation.klass.name}Dashboard".safe_constantize
+          dashboard_class = DashboardRegistry.dashboard_class_for(relation.klass)
           return related_records.map(&:to_s) unless dashboard_class
 
           dash = dashboard_class.new
-          related_records.map { |r| serialize(r, dash, attributes: dash.collection_attributes, admin:) }
+          related_records.preload(single_record_includes(dash)).map do |r|
+            serialize(r, dash, attributes: dash.collection_attributes, admin:)
+          end
+        end
+
+        def single_record_includes(dashboard)
+          dashboard.collection_includes.reject do |name|
+            expandable_field?(resolve_field_class(dashboard.attribute_types[name]))
+          end
         end
 
         def relation_count(relation)

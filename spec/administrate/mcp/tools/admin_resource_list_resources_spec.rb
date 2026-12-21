@@ -66,6 +66,12 @@ RSpec.describe Administrate::MCP::Tools::AdminResourceListResources do
         end
       end
 
+      it 'does not advertise the foreign key filter of a skipped association' do
+        stub_const('ArticleDashboard::MCP_SKIPPED_ATTRIBUTES', %i[author subject])
+
+        expect(call(resource: 'article')['filters'].pluck('name')).to eq(%w[featured_widget_slug])
+      end
+
       context 'with MCP_SKIPPED_ATTRIBUTES' do
         before { stub_const('WidgetDashboard::MCP_SKIPPED_ATTRIBUTES', %i[slug]) }
 

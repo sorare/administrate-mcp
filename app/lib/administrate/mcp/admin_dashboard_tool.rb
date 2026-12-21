@@ -16,6 +16,7 @@ module Administrate
         end
 
         def check_roles!(admin, resource: nil, **)
+          super
           return unless resource && policy_action
 
           entry = find_dashboard_entry!(admin, resource)
@@ -160,7 +161,16 @@ module Administrate
         end
 
         def visible_filter_columns(dashboard, model_class)
-          association_columns(model_class) - hidden_filters(dashboard)
+          association_columns(model_class) - hidden_columns(dashboard, model_class) - hidden_filters(dashboard)
+        end
+
+        def hidden_columns(dashboard, model_class)
+          DashboardRegistry.hidden_attributes(dashboard).flat_map do |name|
+            reflection = model_class.reflect_on_association(name)
+            next [name.to_s] unless reflection&.belongs_to?
+
+            [name, reflection.foreign_key, reflection.foreign_type].map(&:to_s)
+          end
         end
 
         def association_columns(model_class)

@@ -8,11 +8,19 @@ module Administrate
     # default scope, MCP_SKIPPED_ATTRIBUTES to keep attributes out of MCP reads, and
     # MCP_EXPOSED = false to leave the resource out of the registry altogether.
     # default scope for MCP reads — mirroring an admin controller's custom scoped_resource.
+    # The engine's own dashboards and their subclasses are left out unless they set MCP_EXPOSED = true.
     class DashboardRegistry
       Entry =
         Struct.new(:dashboard_class, :model_class, :description, :base_scope, keyword_init: true) do
           def scope
             base_scope ? base_scope.call : model_class.all
+          end
+
+          def within_base_scope(relation)
+            return relation unless base_scope
+
+            primary_key = model_class.primary_key
+            relation.where(primary_key => scope.unscope(:order, :limit, :offset).reselect(primary_key))
           end
         end
 
@@ -51,7 +59,7 @@ module Administrate
           dashboard_class = class_name.safe_constantize
           return unless dashboard_class
           return unless dashboard_class < Administrate::BaseDashboard
-          return if dashboard_constant(dashboard_class, :MCP_EXPOSED) == false
+          return unless exposed?(dashboard_class)
 
           model_class = infer_model_class(dashboard_class, class_name)
           return unless model_class
@@ -79,12 +87,45 @@ module Administrate
           class_name.delete_suffix('Dashboard').safe_constantize
         end
 
+        def entry_for(model_class)
+          registry[model_class.name.underscore]
+        end
+
+        def dashboard_class_for(model_class)
+          entry_for(model_class)&.dashboard_class || "#{model_class.name}Dashboard".safe_constantize
+        end
+
+        def withheld?(model_class)
+          entry_for(model_class).nil? && dashboard_class_for(model_class).present?
+        end
+
+        def within_base_scope(relation)
+          entry = entry_for(relation.klass)
+          entry ? entry.within_base_scope(relation) : relation
+        end
+
         def skipped_attributes(dashboard)
           dashboard_class = dashboard.is_a?(Class) ? dashboard : dashboard.class
           Array(dashboard_constant(dashboard_class, :MCP_SKIPPED_ATTRIBUTES)).map(&:to_sym)
         end
 
+        def hidden_attributes(dashboard)
+          skipped_fields = dashboard.attribute_types.select do |_, field_spec|
+            FieldSerializer.skip_field?(FieldSerializer.resolve_field_class(field_spec))
+          end
+          skipped_attributes(dashboard) | skipped_fields.keys
+        end
+
         private
+
+        def exposed?(dashboard_class)
+          exposed = dashboard_constant(dashboard_class, :MCP_EXPOSED)
+          exposed.nil? ? !engine_dashboard?(dashboard_class) : exposed
+        end
+
+        def engine_dashboard?(dashboard_class)
+          dashboard_class.ancestors.grep(Class).any? { |ancestor| ancestor.module_parent == Administrate::MCP }
+        end
 
         def dashboard_roots
           Administrate::MCP.config.dashboard_directories

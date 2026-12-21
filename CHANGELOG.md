@@ -40,6 +40,48 @@ minor release may change behaviour a host depends on; the entry says so when it 
 - The pages of `admin_resource_list` sorted by a column without an index could repeat or miss records that hold the same
   value. Those records now come in the order of the primary key. A sort an index serves is left as it is, since
   the extra key could make it read far more rows.
+- `expand` ran one query per expanded record for each `belongs_to` its dashboard lists. It now loads them with one
+  query per association.
+
+### Security
+
+- **Behaviour change:** `admin_resource_list`, `admin_resource_show`, `admin_resource_list_resources` and any other
+  `AdminDashboardTool` now check `requires_roles` and `default_required_roles`, as the other tools do. They only
+  asked the authorization adapter about the resource. A host that sets `default_required_roles` and
+  lets its policies decide who reads what clears the roles of each of these tools with an empty `requires_roles`:
+  see [Authorization adapters](docs/configuration.md#authorization-adapters).
+- **Behaviour change:** `admin_resource_list` now needs `show?` on a record to answer, through `fields` or `expand`, an
+  attribute the index page does not list. A row it denies stays in the answer with `null` for these
+  attributes, and `meta.not_authorized` says which attributes and rows. The `id` and `COLLECTION_ATTRIBUTES` still
+  need `index?` alone.
+- The `query` of `admin_resource_list` no longer searches an attribute whose field class is in
+  `config.skipped_field_classes`, nor a field of an associated record that the dashboard of that record hides, with
+  `MCP_SKIPPED_ATTRIBUTES` or by its field class.
+- **Behaviour change:** `expand` follows the dashboard of the associated model. One left out of the MCP, with
+  `MCP_EXPOSED = false` or because it is outside `config.dashboard_paths`, answers `count` and an `error` instead of
+  `items`, and `MCP_BASE_SCOPE` applies to the records it counts and expands. A model without a dashboard expands as before.
+- **Behaviour change:** `admin_resource_list` refuses a `sort` on an attribute whose field class is in
+  `config.skipped_field_classes`, on an encrypted attribute and on a `jsonb` column. It also refuses, and
+  `admin_resource_list_resources` no longer lists, the foreign key filter of an association the dashboard hides, unless
+  `COLLECTION_FILTERS` declares it.
+- `admin_resource_write` refuses a record whose own class is never written (the admin class,
+  `Administrate::MCP::ApiKey` or one of `config.writes.rejected_models`), even when the call names the resource
+  of its parent class. It checked only the model of the resource. This matters to a host that rejects a
+  single-table inheritance subclass and has a dashboard for the parent class.
+- `admin_resource_write` also refuses to create a record of such a class, or to turn a record into one, when the
+  form of the parent class sets the inheritance column. Changing the type to a class that is not rejected still works.
+- `ApiKeysAdmin` checks `mcp_write_access_allowed?` when an update gives an existing key write access, as it does
+  when a key is created. An admin it does not allow gets the form back with an error. This matters to a host that
+  routes `update` for its API key console; the routes in the documentation leave it out.
+- **Behaviour change:** a dashboard that inherits from `Administrate::MCP::ApiKeyDashboard` or
+  `Administrate::MCP::FeedbackDashboard` is no longer an MCP resource by default. The documentation said the
+  consoles were not resources, but the subclasses it tells a host to add were. To keep one readable over the
+  protocol, along with the actions it declares, add `MCP_EXPOSED = true` to that subclass: an `MCP_DESCRIPTION`
+  alone is not enough, and a subclass of it needs its own. A dashboard that inherits from
+  `Administrate::BaseDashboard` and gives one of these models in `self.model` is not affected.
+- An authorization code or a refresh token is exchanged once, even when two requests for it overlap: the second
+  gets `invalid_grant`. A client that sends the same refresh token twice at the same time must keep the answer of
+  the request that succeeded. When the new token cannot be saved, the code or refresh token stays usable.
 
 ## [0.13.0] - 2026-12-21
 

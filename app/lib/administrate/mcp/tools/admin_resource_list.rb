@@ -6,9 +6,11 @@ module Administrate
       # Lists/searches admin resources using Administrate dashboard definitions and search.
       class AdminResourceList < AdminDashboardTool
         MAX_PER_PAGE = 25
-        UNSORTABLE_TYPES = %i[json xml].freeze
+        UNSORTABLE_TYPES = %i[json jsonb xml].freeze
         TOGGLE_FILTER_ERROR = '%<name>s takes no value: give true to apply it, or leave it out'
         MAX_EXPAND = 2
+        REFUSED_ATTRIBUTES_MESSAGE = 'You are not authorized to show the records at these positions in rows, counted ' \
+                                     'from 0: these attributes are left out of them, null or not expanded.'
 
         def self.policy_action
           :index?
@@ -120,21 +122,53 @@ module Administrate
           attrs, expand_set =
             resolve_attributes_and_expansions(dashboard, fields, expand, :collection_attributes, MAX_EXPAND)
           columns = FieldSerializer.resolve_columns(dashboard, attrs)
+          show_only = show_only_attributes(dashboard, columns, expand_set)
+          refused = show_only.empty? ? [] : refused_rows(records, admin)
 
           {
             columns: %w[url] + columns.map(&:to_s),
             rows:
-              records.map do |r|
+              records.each_with_index.map do |r, index|
+                next listed_row(r, dashboard, columns, admin) if refused.include?(index)
+
                 [FieldSerializer.admin_url_for(r)] +
                   FieldSerializer.serialize_row(r, dashboard, columns:, expand: expand_set, admin:)
               end,
-            meta: {
-              page:,
-              per_page:,
-              total_count: records.total_count,
-              total_pages: records.total_pages
-            }
+            meta: { **page_meta(records, page, per_page), **refusal_meta(show_only, refused) }
           }
+        end
+
+        def self.page_meta(records, page, per_page)
+          { page:, per_page:, total_count: records.total_count, total_pages: records.total_pages }
+        end
+
+        def self.refusal_meta(attributes, rows)
+          return {} if rows.empty?
+
+          { not_authorized: { attributes:, rows:, message: REFUSED_ATTRIBUTES_MESSAGE } }
+        end
+
+        def self.show_only_attributes(dashboard, columns, expand_set)
+          columns - (listed_attributes(dashboard) - expand_set.to_a)
+        end
+
+        def self.listed_attributes(dashboard)
+          dashboard.collection_attributes | [:id]
+        end
+
+        def self.refused_rows(records, admin)
+          return [] if admin.nil?
+
+          records.each_with_index.filter_map do |record, index|
+            index unless FieldSerializer.permitted?(admin, record, :show?)
+          end
+        end
+
+        def self.listed_row(record, dashboard, columns, admin)
+          listed = columns & listed_attributes(dashboard)
+          values = listed.zip(FieldSerializer.serialize_row(record, dashboard, columns: listed, admin:)).to_h
+
+          [FieldSerializer.admin_url_for(record), *values.values_at(*columns)]
         end
 
         def self.build_scope(scope, entry, dashboard, query, filters)
@@ -232,11 +266,12 @@ module Administrate
 
         def self.sortable_attributes(scope, dashboard)
           names = sortable_columns(scope.klass) | selected_names(scope)
-          FieldSerializer.exposed_attributes(dashboard).select { |name| names.include?(name.to_s) }
+          FieldSerializer.resolve_columns(dashboard, nil).select { |name| names.include?(name.to_s) }
         end
 
         def self.sortable_columns(model_class)
           columns = model_class.columns.reject { |column| UNSORTABLE_TYPES.include?(column.type) }.map(&:name)
+          columns -= model_class.encrypted_attributes.to_a.map(&:to_s)
           columns + model_class.attribute_aliases.select { |_, name| columns.include?(name) }.keys
         end
 
