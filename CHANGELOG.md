@@ -26,6 +26,8 @@ minor release may change behaviour a host depends on; the entry says so when it 
   already exist are not changed: an affected application has to replace the column in a migration of its own.
   Newly copied migrations load the admin class, so set `admin_class_name` or `admin_foreign_key_type`
   before running them.
+- `sidekiq_retries` answered `failed_at` and `retried_at` thousands of years ahead with Sidekiq 8, which stores them in
+  milliseconds, and named the Active Job wrapper instead of the job.
 
 ## [0.12.0] - 2026-12-21
 
