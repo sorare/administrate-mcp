@@ -377,7 +377,8 @@ and `preview_token`.
 
    A routed action answers its flash notices as `messages`, the `file` it sends (`filename`,
    `content_type`, `size`, and `content` for a text file up to 20 KB), or the text of the `page` it
-   renders. A `run` block answers the `data` of an `ActionResult`; see
+   renders: its first and last 2,000 characters, with the count of those left out between them,
+   when it is longer. A `run` block answers the `data` of an `ActionResult`; see
    [Returning data from an action](docs/dashboards.md#returning-data-from-an-action).
 
 Every call, previews included, goes through `config.on_tool_call` and `config.instrument` like any

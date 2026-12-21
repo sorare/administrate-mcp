@@ -10,11 +10,13 @@ module Administrate
       # The controller reads the params, authorizes with its own policy and runs its own logic, with
       # every before_action of an admin request. The outcome is read from the response: the flash
       # (notice and success, alert and error), the status, the file the action sends, or the text of
-      # the page it renders.
+      # the page it renders: its first and last 2,000 characters when it is longer.
       class ControllerDispatch
         Outcome = Struct.new(:status, :notices, :alerts, :location, :file, :page, keyword_init: true)
 
         TEXT_LIMIT = 20_000
+        PAGE_HEAD = 2_000
+        PAGE_TAIL = 2_000
 
         CONSTRAINTS_ERROR = 'The route of %<action>s does not accept the request the engine built: one of its ' \
                             'constraints refuses it, so nothing ran. Check config.actions.host and ' \
@@ -110,7 +112,14 @@ module Administrate
           root = document.at('main') || document.at('body')
           return '' unless root
 
-          root.xpath('.//text()').map(&:text).join(' ').squish.truncate(TEXT_LIMIT)
+          shortened(root.xpath('.//text()').map(&:text).join(' ').squish)
+        end
+
+        def shortened(text)
+          left_out = text.size - PAGE_HEAD - PAGE_TAIL
+          return text if left_out <= 0
+
+          "#{text.first(PAGE_HEAD)} … [#{left_out} characters left out] … #{text.last(PAGE_TAIL)}"
         end
       end
     end

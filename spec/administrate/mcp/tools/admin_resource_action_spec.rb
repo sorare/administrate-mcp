@@ -466,6 +466,18 @@ RSpec.describe Administrate::MCP::Tools::AdminResourceAction do
       expect(response.structured_content[:page]).to eq('Audit Alpha is fine')
     end
 
+    it 'keeps the start and the end of a long page, and says how much it left out' do
+      widget = create(:widget, name: "Alpha #{'filler ' * 2000}Omega")
+      dispatch = Administrate::MCP::Actions::ControllerDispatch
+
+      page = run_action(resource: 'widget', action: 'audit', id: widget.id).structured_content[:page]
+
+      expect(page.size).to be < dispatch::PAGE_HEAD + dispatch::PAGE_TAIL + 100
+      expect(page).to start_with('Audit Alpha filler')
+      expect(page).to end_with('filler Omega is fine')
+      expect(page).to match(/\[\d+ characters left out\]/)
+    end
+
     it 'reports a controller that refuses the admin as an authorization error' do
       Administrate::MCP.config.actions.sign_in = ->(_env, _admin) {}
 

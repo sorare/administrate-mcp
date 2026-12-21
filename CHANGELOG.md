@@ -59,6 +59,10 @@ minor release may change behaviour a host depends on; the entry says so when it 
   `MCP_DESCRIPTION`, at most 160 characters; asking for one resource still gives all of it. The
   catalog is read at the start of most sessions, and full descriptions made it grow with every
   resource.
+- The `page` a routed action answers keeps the first and last 2,000 characters of the page text,
+  with the number of characters left out between them, instead of its first 20,000. A rendered
+  results page puts a heading and flash first and totals at the end, and 20,000 characters is
+  several thousand tokens on every run.
 
 ### Fixed
 
