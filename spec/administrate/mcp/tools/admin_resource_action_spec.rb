@@ -311,6 +311,7 @@ RSpec.describe Administrate::MCP::Tools::AdminResourceAction do
       response = call_action(**arguments, preview_token:)
 
       expect(text_of(response)).to eq(Administrate::MCP::Actions::PreviewToken::USED_ERROR)
+      expect(text_of(response)).to start_with('This preview_token has already run. Look up whether the action ran')
       expect(gadget.reload.label).to eq('Dial (matte)')
     end
 

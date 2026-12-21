@@ -68,6 +68,9 @@ minor release may change behaviour a host depends on; the entry says so when it 
   with the number of characters left out between them, instead of its first 20,000. A rendered
   results page puts a heading and flash first and totals at the end, and 20,000 characters is
   several thousand tokens on every run.
+- The error for a spent action `preview_token` tells the caller to look up whether the action ran
+  before anything else, since a call that timed out may have run it, and to ask for a new yes only if
+  it did not. It used to invite a new preview and yes straight away, which led to double runs.
 
 ### Fixed
 
