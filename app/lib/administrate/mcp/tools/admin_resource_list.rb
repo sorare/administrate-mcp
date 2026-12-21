@@ -214,7 +214,20 @@ module Administrate
           reject_unknown!('sort fields', sort, sortable_attributes(scope, dashboard))
 
           safe_direction = direction.to_s == 'asc' ? :asc : :desc
-          scope.order(sort.to_sym => safe_direction)
+          scope.order(sort.to_sym => safe_direction, **tie_breaker(scope, sort, safe_direction))
+        end
+
+        def self.tie_breaker(scope, sort, direction)
+          primary_key = scope.klass.primary_key
+          return {} unless primary_key.is_a?(String) && scope.select_values.empty? && scope.group_values.empty?
+
+          column = scope.klass.attribute_aliases.fetch(sort.to_s, sort.to_s)
+          column == primary_key || indexed?(scope.klass, column) ? {} : { primary_key.to_sym => direction }
+        end
+
+        def self.indexed?(model_class, column)
+          indexes = model_class.connection_pool.schema_cache.indexes(model_class.table_name)
+          indexes.any? { |index| Array(index.columns).first == column }
         end
 
         def self.sortable_attributes(scope, dashboard)

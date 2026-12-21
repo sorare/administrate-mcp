@@ -341,6 +341,41 @@ RSpec.describe Administrate::MCP::Tools::AdminResourceList do
         expect(names).to eq(names.sort)
       end
 
+      describe 'records with the same value' do
+        before do
+          Widget.delete_all
+          40.times { create(:widget, price: 5) }
+        end
+
+        def orders_of(**)
+          queries = []
+          record = ->(*, payload) { queries << payload[:sql][/ORDER BY (.*?) LIMIT/, 1] }
+          ActiveSupport::Notifications.subscribed(record, 'sql.active_record') { call(resource: 'widget', **) }
+          queries.compact
+        end
+
+        it 'come once each over the pages, by primary key' do
+          pages = (1..5).map { |page| call(resource: 'widget', sort: 'price', page:, per_page: 9)['rows'].pluck(1) }
+
+          expect(pages.flatten).to eq(Widget.order(id: :desc).ids)
+        end
+
+        it 'keep the order of an index that serves the sort, or of the primary key itself' do
+          index = instance_double(ActiveRecord::ConnectionAdapters::IndexDefinition, columns: %w[price status])
+          allow(Widget.connection_pool.schema_cache).to receive(:indexes).and_return([index])
+
+          expect(orders_of(sort: 'price')).to eq(['"widgets"."price" DESC'])
+          expect(orders_of(sort: 'status')).to eq(['"widgets"."status" DESC, "widgets"."id" DESC'])
+          expect(orders_of(sort: 'id', sort_direction: 'asc')).to eq(['"widgets"."id" ASC'])
+        end
+
+        it 'keep the order of the sort alone when the model has no single primary key' do
+          allow(Widget).to receive(:primary_key).and_return(%w[id slug])
+
+          expect(described_class.tie_breaker(Widget.all, 'price', :desc)).to eq({})
+        end
+      end
+
       it 'rejects a sort on an attribute MCP_SKIPPED_ATTRIBUTES hides' do
         stub_const('WidgetDashboard::MCP_SKIPPED_ATTRIBUTES', %i[slug])
 
