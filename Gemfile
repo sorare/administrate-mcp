@@ -9,6 +9,7 @@ gem 'database_cleaner-active_record'
 gem 'json', '~> 3.3'
 
 gem 'factory_bot_rails'
+gem 'jwt'
 gem 'pg'
 gem 'puma'
 gem 'pundit'

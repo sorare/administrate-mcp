@@ -34,6 +34,14 @@ RSpec.describe Administrate::MCP::CloudflareAccess do
 
   before { Rails.cache.delete_matched(/cdn-cgi/) }
 
+  it 'names the missing gem to a host without it' do
+    verifier = described_class.allocate
+    allow(verifier).to receive(:gem).and_raise(Gem::LoadError, 'jwt is not part of the bundle')
+
+    expect { verifier.send(:initialize, team_domain:, audience:, find_admin:) }
+      .to raise_error(LoadError, /needs the jwt gem: add `gem 'jwt', '>= 2.7'`.*not part of the bundle/)
+  end
+
   describe '#call' do
     context 'with a valid assertion' do
       before { stub_certs([jwk.export]) }

@@ -8,6 +8,12 @@ minor release may change behaviour a host depends on; the entry says so when it 
 
 ## [Unreleased]
 
+### Changed
+
+- **Behaviour change:** `jwt` is no longer a dependency, as only `Administrate::MCP::CloudflareAccess` uses it. A
+  host that uses that class adds `gem 'jwt', '>= 2.7'` to its Gemfile; without it, building the object raises
+  a `LoadError` that says so.
+
 ## [0.12.0] - 2026-12-21
 
 ### Changed

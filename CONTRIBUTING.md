@@ -86,6 +86,10 @@ whatever else it does well.
   string, not by a `case` on a class constant, so a host can register its own field classes
   without the engine knowing they exist. The admin class is read from configuration
   (`admin_class_name`), never hardcoded.
+- **The engine assumes nothing about the host's stack beyond the README's requirements.** A library or
+  service only some hosts use (an identity provider, a job queue, a file store, a policy library) is
+  optional: it is not a runtime dependency, the engine loads and works without it, and nothing works around
+  how one host has set it up. The same goes for data, such as the type of the host's primary keys.
 - **A recognised-but-invalid credential never falls back to the identity fallback.** If a bearer
   token matches an API key prefix or an OAuth token row, and that credential turns out to be
   revoked or expired, authentication must raise there. It must not fall through to

@@ -2,7 +2,7 @@
 
 require 'active_support/core_ext/numeric/time'
 require 'active_support/core_ext/object/blank'
-require 'jwt'
+require 'base64'
 require 'net/http'
 
 module Administrate
@@ -23,6 +23,7 @@ module Administrate
       KEYS_CACHE_EXPIRY = 1.hour
       REFRESH_INTERVAL = 1.minute
       AUTH_ERROR_TYPE = 'cloudflare_access'
+      JWT_REQUIREMENT = '>= 2.7'
 
       NETWORK_ERRORS = [
         Errno::ECONNREFUSED,
@@ -41,6 +42,7 @@ module Administrate
       # this in an initializer, before the environment that carries those settings is necessarily
       # readable, so a callable is re-read on every request rather than captured at boot.
       def initialize(team_domain:, audience:, find_admin:, scopes_for: ->(_admin) { [] })
+        load_jwt
         @team_domain = team_domain
         @audience = audience
         @find_admin = find_admin
@@ -125,6 +127,14 @@ module Administrate
       end
 
       private
+
+      def load_jwt
+        gem 'jwt', JWT_REQUIREMENT
+        require 'jwt'
+      rescue LoadError => e
+        raise LoadError, "#{self.class.name} needs the jwt gem: add `gem 'jwt', '#{JWT_REQUIREMENT}'` " \
+                         "to your Gemfile (#{e.message})"
+      end
 
       def resolve(setting)
         value = setting.respond_to?(:call) ? setting.call : setting

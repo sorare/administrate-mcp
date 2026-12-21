@@ -82,6 +82,8 @@ above: a callable taking the request, returning an `Authentication::Identity` or
 `ExternalIdentityError` to signal an identity Access has asserted but that has no admin account. Use
 it as a template for any other provider.
 
+It needs the `jwt` gem, which `administrate-mcp` does not install: add `gem 'jwt', '>= 2.7'` to your Gemfile.
+
 It answers `call(request)`, so it can be assigned to `identity_fallback` directly, in the same
 `config/initializers/administrate_mcp.rb` as the rest of your configuration: no `to_prepare` wrapper
 and no deferred reference, the class is requirable the moment the gem is. It lives in `lib/`, not
