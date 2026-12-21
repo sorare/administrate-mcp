@@ -5,7 +5,8 @@ module Administrate
     # Administrate console for the API keys admins authenticate to the MCP server with. The host
     # keeps its own base controller, authentication and policies; this supplies the resource wiring
     # and the two actions a write-once credential needs, because the plaintext key exists only in
-    # the response that creates it.
+    # the response that creates it. A host that also routes `update` gets Administrate's own, which
+    # gives write access under the same condition as `create`.
     #
     # A host that lets some admins mint write-enabled keys overrides `mcp_write_access_allowed?`.
     module ApiKeysAdmin
@@ -14,6 +15,7 @@ module Administrate
 
       TOKEN_PREFIX_LENGTH = 13
       WRITE_ACCESS_REFUSAL = 'Only administrators allowed to grant write access can create write-enabled API keys.'
+      WRITE_ACCESS_UPDATE_REFUSAL = 'Only administrators allowed to grant write access can give it to an API key.'
 
       included do
         administrate_mcp_resource Administrate::MCP::ApiKey
@@ -33,6 +35,16 @@ module Administrate
         else
           render_mcp_form_error(api_key, api_key.errors.full_messages.join(', '))
         end
+      end
+
+      def update
+        requested_resource.assign_attributes(resource_params)
+
+        if requested_resource.write_access_changed?(to: true) && !mcp_write_access_allowed?
+          return render_mcp_form_error(requested_resource, WRITE_ACCESS_UPDATE_REFUSAL)
+        end
+
+        super
       end
 
       def destroy
@@ -82,7 +94,9 @@ module Administrate
 
       def render_mcp_form_error(api_key, message)
         flash.now[:error] = message
-        render :new, locals: { page: Administrate::Page::Form.new(dashboard, api_key) }, status: :unprocessable_content
+        render api_key.persisted? ? :edit : :new,
+               locals: { page: Administrate::Page::Form.new(dashboard, api_key) },
+               status: :unprocessable_content
       end
 
       def scoped_resource

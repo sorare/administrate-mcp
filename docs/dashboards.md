@@ -32,7 +32,9 @@ base class, is not applied to every resource. A subclass that wants one declares
   reads, listings, field selection, search and sorting. Naming an association also removes its
   foreign key filter; declare the filter in `COLLECTION_FILTERS` to keep it.
 - `MCP_EXPOSED = false` leaves the dashboard out of the MCP registry entirely, and other resources do
-  not expand an association to its model.
+  not expand an association to its model. The engine's own dashboards
+  (`Administrate::MCP::ApiKeyDashboard` and `Administrate::MCP::FeedbackDashboard`) and their
+  subclasses are left out by default; `MCP_EXPOSED = true` on a subclass exposes it.
 - Namespaced models work through the dashboard's own `self.model`, as in Administrate.
 - `MCP_BASE_SCOPE` replaces the model's default scope for MCP reads, mirroring an admin controller's
   `scoped_resource`.

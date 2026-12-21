@@ -7,9 +7,8 @@ module Administrate
     # Default Administrate dashboard for the engine's API keys. A host that wants other columns
     # subclasses it and redefines the constants it cares about.
     #
-    # Nothing here is registered as an MCP resource: the registry only reads the host's own
-    # dashboard directory, so a host that wants the keys listed over the protocol declares a
-    # subclass there with an `MCP_DESCRIPTION`.
+    # Neither this dashboard nor a subclass of it is an MCP resource, unless the subclass sets
+    # `MCP_EXPOSED = true`.
     class ApiKeyDashboard < Administrate::BaseDashboard
       ATTRIBUTE_TYPES = {
         id: Field::String.with_options(searchable: false),

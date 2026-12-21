@@ -67,6 +67,63 @@ RSpec.describe Administrate::MCP::OAuthService do
     end
   end
 
+  describe 'exchanging a credential' do
+    let(:token_class) { Administrate::MCP::OAuthAccessToken }
+
+    def overlap(finder, credential, &)
+      copies_read_before_either_exchange = Array.new(2) { credential.class.find(credential.id) }
+      allow(credential.class).to receive(finder).and_return(*copies_read_before_either_exchange)
+
+      Array.new(2, &)
+    end
+
+    def exchange_code(grant)
+      service.exchange_authorization_code(code: grant.plaintext_token, code_verifier: 'test_verifier',
+                                          redirect_uri: grant.redirect_uri)
+    end
+
+    it 'exchanges an authorization code once when two exchanges overlap' do
+      grant = create(:administrate_mcp_oauth_access_grant)
+
+      results = overlap(:find_by_token, grant) { exchange_code(grant) }
+
+      expect(results.map(&:success?)).to eq([true, false])
+      expect(results.last.error).to eq('invalid_grant')
+      expect(token_class.count).to eq(1)
+    end
+
+    it 'exchanges a refresh token once when two exchanges overlap' do
+      token = create(:administrate_mcp_oauth_access_token)
+
+      results = overlap(:find_by_refresh_token, token) do
+        service.exchange_refresh_token(refresh_token: token.plaintext_refresh_token)
+      end
+
+      expect(results.map(&:success?)).to eq([true, false])
+      expect(results.last.error).to eq('invalid_grant')
+      expect(token_class.active.count).to eq(1)
+    end
+
+    context 'when the new token cannot be saved' do
+      before { allow(token_class).to receive(:issue).and_raise(ActiveRecord::RecordNotSaved) }
+
+      it 'leaves the authorization code usable' do
+        grant = create(:administrate_mcp_oauth_access_grant)
+
+        expect { exchange_code(grant) }.to raise_error(ActiveRecord::RecordNotSaved)
+        expect(grant.reload).not_to be_revoked
+      end
+
+      it 'leaves the refresh token usable' do
+        token = create(:administrate_mcp_oauth_access_token)
+
+        expect { service.exchange_refresh_token(refresh_token: token.plaintext_refresh_token) }
+          .to raise_error(ActiveRecord::RecordNotSaved)
+        expect(token.reload).not_to be_revoked
+      end
+    end
+  end
+
   describe '#validate_authorize_params' do
     let(:application) { create(:administrate_mcp_oauth_application) }
     let(:challenge) { Base64.urlsafe_encode64(Digest::SHA256.digest('verifier'), padding: false) }

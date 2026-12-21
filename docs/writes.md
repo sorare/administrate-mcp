@@ -65,7 +65,9 @@ limits) does not see them.
 
 - The resource is in the registry, its controller routes the action (`Actions::Routes`), and its
   model is not rejected: the admin class, `Administrate::MCP::ApiKey`, and
-  `config.writes.rejected_models` are never written.
+  `config.writes.rejected_models` are never written. A record whose own class is one of them is refused too when
+  it is reached through the dashboard of its parent class, and so is a create or an update that would make a
+  record one of them through its single-table inheritance column.
 - A dashboard that declares `MCP_WRITE_EXCLUDED_ENVS = %w[production]` is not written in those
   environments (`config.actions.environment`).
 - The authorization adapter decides `create?` (against a new instance) or `update?` (against the
