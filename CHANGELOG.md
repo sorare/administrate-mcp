@@ -8,6 +8,11 @@ minor release may change behaviour a host depends on; the entry says so when it 
 
 ## [Unreleased]
 
+### Changed
+
+- The fuzzy search of `admin_resource_list` no longer pads every value to 256 characters, which makes it several
+  times faster. It still reads the first 256 characters of a column and finds the same records.
+
 ## [0.13.0] - 2026-12-21
 
 ### Added

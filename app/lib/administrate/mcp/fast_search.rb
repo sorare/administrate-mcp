@@ -8,9 +8,7 @@ module Administrate
       PRIMARY_COLUMN_NAMES = %i[id slug].freeze
 
       def query_template
-        return '' if term.blank?
-
-        search_attributes.map { |attr| attribute_template(attr) }.join(' OR ')
+        term.blank? ? '' : super
       end
 
       def operator
@@ -26,11 +24,6 @@ module Administrate
       end
 
       private
-
-      def attribute_template(attr)
-        table_name = query_table_name(attr)
-        searchable_fields(attr).map { |field| field_template(table_name, field) }.join(' OR ')
-      end
 
       def field_template(table_name, field)
         column_name = column_to_query(field)
