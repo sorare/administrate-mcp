@@ -44,7 +44,8 @@ RSpec.describe Administrate::MCP::Tools::AdminResourceWrite do
 
       read_backs = [call_tool(**arguments), call_tool(**arguments, preview_token: token_for(**arguments))]
 
-      expect(read_backs.map { data_of(it)[:read_back]['widget_ids'] }).to all(eq(widgets.map(&:id).sort))
+      widget_ids = read_backs.map { |response| data_of(response)[:read_back]['widget_ids'] }
+      expect(widget_ids).to all(eq(widgets.map(&:id).sort))
     end
 
     it 'creates the record through the admin controller with the token of the preview' do
