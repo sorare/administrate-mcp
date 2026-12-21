@@ -122,12 +122,16 @@ RSpec.describe Administrate::MCP::FieldSerializer do
       Administrate::MCP::DashboardRegistry.reset!
       allow(Gadget).to receive(:primary_key).and_return(nil)
       errors = []
-      allow(Administrate::MCP.config).to receive(:on_error).and_return(->(error) { errors << error.message })
+      allow(Administrate::MCP.config).to receive(:on_error).and_return(->(error) { errors << error })
 
       fields = described_class.serialize(widget.reload, WidgetDashboard.new, attributes: %i[gadgets])
 
       expect(fields[:gadgets]).to be_nil
-      expect(errors).to eq(['MCP_BASE_SCOPE of GadgetDashboard needs a primary key on Gadget'])
+      expect(errors).to contain_exactly(
+        an_instance_of(Administrate::MCP::ConfigurationError).and(
+          having_attributes(message: 'MCP_BASE_SCOPE of GadgetDashboard needs a primary key on Gadget')
+        )
+      )
     ensure
       Administrate::MCP::DashboardRegistry.reset!
     end

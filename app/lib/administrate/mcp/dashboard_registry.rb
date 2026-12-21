@@ -33,7 +33,7 @@ module Administrate
 
           def report_missing_primary_key
             message = "MCP_BASE_SCOPE of #{dashboard_class.name} needs a primary key on #{model_class.name}"
-            BaseTool.report_error(Administrate::MCP::Error.new(message))
+            BaseTool.report_error(Administrate::MCP::ConfigurationError.new(message))
             nil
           end
 
