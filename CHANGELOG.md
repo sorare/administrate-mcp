@@ -8,6 +8,8 @@ minor release may change behaviour a host depends on; the entry says so when it 
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-12-21
+
 ### Added
 
 - `config.admin_foreign_key_type` sets the type of the admin column the migrations create. Not set, it is the
@@ -596,7 +598,8 @@ controller already does the work can drop `run` to go through the controller; se
   took the gem from git before 0.1.0 must reinstall its migrations rather than migrate
   incrementally.
 
-[Unreleased]: https://github.com/sorare/administrate-mcp/compare/v0.12.0...HEAD
+[Unreleased]: https://github.com/sorare/administrate-mcp/compare/v0.13.0...HEAD
+[0.13.0]: https://github.com/sorare/administrate-mcp/compare/v0.12.0...v0.13.0
 [0.12.0]: https://github.com/sorare/administrate-mcp/compare/v0.11.0...v0.12.0
 [0.11.0]: https://github.com/sorare/administrate-mcp/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/sorare/administrate-mcp/compare/v0.9.0...v0.10.0
