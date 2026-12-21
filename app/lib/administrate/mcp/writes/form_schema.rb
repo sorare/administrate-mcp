@@ -25,7 +25,11 @@ module Administrate
             action = form_action(dashboard, record)
             attributes = dashboard.form_attributes(action)
             attributes = attributes.values.flatten if attributes.is_a?(Hash)
-            properties = attributes.flat_map { |attribute| properties_of(dashboard, record, action, attribute, values) }
+            properties = attributes.flat_map do |attribute|
+              properties_of(dashboard, record, action, attribute, values)
+            rescue StandardError
+              []
+            end
             { type: 'object', properties: properties.to_h, additionalProperties: false }
           end
 

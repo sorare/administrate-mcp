@@ -54,6 +54,10 @@ minor release may change behaviour a host depends on; the entry says so when it 
 - An update whose controller redirects to the record with an alert and changes nothing, as a host
   does when a service object refuses the change, is now a failure with the alert as its error. It
   used to answer `status: "updated"` with the alert as a warning.
+- A refused `admin_resource_write` no longer fails with an internal error when one attribute's schema
+  raises for the record, as a registered schema proc that reads an association of a new record
+  does. That attribute is left out of `attributes_schema`; the others are described.
+
 
 
 ## [0.9.0] - 2026-12-21
