@@ -105,7 +105,8 @@ module Administrate
           dashboard = entry.dashboard_class.new
           per_page = per_page.to_i.clamp(1, MAX_PER_PAGE)
           page = [page.to_i, 1].max
-          scope, match = build_scope(admin_scope(admin, entry), entry, dashboard, query, filters)
+          scope = apply_includes(admin_scope(admin, entry), dashboard, fields)
+          scope, match = build_scope(scope, entry, dashboard, query, filters)
           scope = apply_sort(scope, dashboard, sort, sort_direction)
           records = scope.page(page).per(per_page)
 
@@ -137,15 +138,32 @@ module Administrate
         end
 
         def self.build_scope(scope, entry, dashboard, query, filters)
-          scope = apply_includes(scope, dashboard)
           scope = apply_filters(scope, entry, dashboard, filters) if filters.present?
           scope, match = apply_search(scope, dashboard, query) if query.present?
           [scope, match]
         end
 
-        def self.apply_includes(scope, dashboard)
+        def self.apply_includes(scope, dashboard, fields)
           includes = dashboard.collection_includes
+          includes = includes_for(scope.klass, dashboard, includes, fields.map(&:to_sym)) if fields.present?
           includes.any? ? scope.preload(*includes) : scope
+        end
+
+        def self.includes_for(model_class, dashboard, defaults, names)
+          requested = names.select { |name| preloadable?(model_class, dashboard, name) }
+          return defaults | requested unless names.all? { |name| reads_only_itself?(model_class, dashboard, name) }
+
+          defaults.select { |default| names.intersect?(default.is_a?(Hash) ? default.keys : [default]) } | requested
+        end
+
+        def self.preloadable?(model_class, dashboard, name)
+          reflection = model_class.reflect_on_association(name)
+          reflection&.belongs_to? && !reflection.polymorphic? && dashboard.attribute_types[name]&.eager_load?
+        end
+
+        def self.reads_only_itself?(model_class, dashboard, name)
+          stored = model_class.has_attribute?(name) || model_class.reflect_on_association(name)
+          stored && FieldSerializer.serializer_for(dashboard.attribute_types[name]).is_a?(Symbol)
         end
 
         def self.apply_filters(scope, entry, dashboard, filters)

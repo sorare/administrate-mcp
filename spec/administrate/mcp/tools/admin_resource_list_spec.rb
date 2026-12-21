@@ -265,6 +265,75 @@ RSpec.describe Administrate::MCP::Tools::AdminResourceList do
       end
     end
 
+    describe 'loading the associations' do
+      before do
+        Widget.find_each { |widget| widget.update!(admin: create(:admin)) }
+        stub_const('WidgetDashboard::COLLECTION_ATTRIBUTES', %i[id name admin])
+      end
+
+      def admin_queries(**)
+        queries = []
+        record = ->(*, payload) { queries << payload[:sql] if payload[:sql].include?('FROM "admins"') }
+        admin
+        ActiveSupport::Notifications.subscribed(record, 'sql.active_record') { call(resource: 'widget', **) }
+        queries.size
+      end
+
+      it 'loads those of the collection page in one query without fields' do
+        expect(admin_queries).to eq(1)
+      end
+
+      it 'loads none for fields that need none' do
+        expect(admin_queries(fields: %w[id name gadgets])).to eq(0)
+      end
+
+      it 'loads one only the fields ask for in one query' do
+        stub_const('WidgetDashboard::COLLECTION_ATTRIBUTES', %i[id])
+
+        expect(admin_queries(fields: %w[name admin])).to eq(1)
+        expect(call(resource: 'widget', fields: %w[admin])['rows'].map { |row| row.last['id'] })
+          .to match_array(Widget.pluck(:admin_id))
+      end
+
+      it 'keeps those of the collection page for a field that may read them' do
+        Widget.define_method(:owner_email) { admin.email }
+        stub_const('WidgetDashboard::ATTRIBUTE_TYPES',
+                   WidgetDashboard::ATTRIBUTE_TYPES.merge(owner_email: Administrate::Field::String))
+        stub_const('WidgetDashboard::SHOW_PAGE_ATTRIBUTES', %i[id owner_email])
+
+        expect(admin_queries(fields: %w[owner_email])).to eq(1)
+      ensure
+        Widget.remove_method(:owner_email)
+      end
+
+      it 'keeps what the dashboard loads with an association' do
+        WidgetDashboard.define_method(:collection_includes) { [{ admin: :widgets }, :gadgets] }
+        relation = nil
+        allow(described_class).to receive(:build_response).and_wrap_original do |build, records, *args, **options|
+          relation = records
+          build.call(records, *args, **options)
+        end
+
+        call(resource: 'widget', fields: %w[name admin])
+
+        expect(relation.preload_values).to eq([{ admin: :widgets }, :admin])
+      ensure
+        WidgetDashboard.remove_method(:collection_includes)
+      end
+
+      it 'leaves alone a field named after no association' do
+        Widget.define_method(:owner) { admin }
+        stub_const('WidgetDashboard::ATTRIBUTE_TYPES',
+                   WidgetDashboard::ATTRIBUTE_TYPES.merge(owner: Administrate::Field::BelongsTo))
+        stub_const('WidgetDashboard::SHOW_PAGE_ATTRIBUTES', %i[id owner])
+
+        expect(call(resource: 'widget', fields: %w[owner])['rows'].map { |row| row.last['id'] })
+          .to match_array(Widget.pluck(:admin_id))
+      ensure
+        Widget.remove_method(:owner)
+      end
+    end
+
     describe 'sorting' do
       it 'sorts by a dashboard attribute' do
         names = call(resource: 'widget', sort: 'name', sort_direction: 'asc')['rows'].pluck(2)

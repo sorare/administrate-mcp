@@ -16,6 +16,9 @@ minor release may change behaviour a host depends on; the entry says so when it 
 - **Behaviour change:** `admin_resource_list` applies `filters` before `query`, so an index on a filtered column serves
   the search, and `meta.match` is decided among the records the filters keep. An exact match the filters
   leave out no longer hides the records that contain the term.
+- With `fields`, `admin_resource_list` loads only the associations those fields need, and loads a `belongs_to` that
+  only `fields` asks for in one query rather than one per row. It keeps loading the associations of the
+  collection page when a requested field may read them: a method of the model or a custom field.
 - The fuzzy search of `admin_resource_list` no longer pads every value to 256 characters, which makes it several
   times faster. It still reads the first 256 characters of a column and finds the same records.
 - `admin_resource_list` compares a uuid column as a uuid when `query` is a complete one, so the index on the
