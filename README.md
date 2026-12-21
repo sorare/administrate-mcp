@@ -169,7 +169,8 @@ returns columns, rows and pagination metadata built from the dashboard's `COLLEC
 gem 'administrate-mcp'
 ```
 
-Copy the migrations and run them:
+Copy the migrations and run them. When your admin class is not called `Administrator`, first set
+`config.admin_class_name` as in the [Quick start](#quick-start): the migrations read its primary key.
 
 ```sh
 bundle install
@@ -179,8 +180,9 @@ bin/rails db:migrate
 
 The tables are `administrate_mcp_api_keys`, `administrate_mcp_feedbacks`,
 `administrate_mcp_oauth_applications`, `administrate_mcp_oauth_access_grants`,
-`administrate_mcp_oauth_access_tokens` and `administrate_mcp_upload_batches`. They use uuid primary keys and a uuid column, `admin_id` by
-default, that is indexed but carries no foreign key constraint, so the engine works with any admin
+`administrate_mcp_oauth_access_tokens` and `administrate_mcp_upload_batches`. They use uuid primary keys and a column, `admin_id` by
+default, that takes the type of your admin table's own primary key (`bigint`, `uuid`, ...). It is indexed but
+carries no foreign key constraint, so the engine works with any admin
 table. Set `config.admin_foreign_key` before running the migrations if the host's own admin table
 already uses a different column name and renaming it is not an option, for example a live
 credentials table.

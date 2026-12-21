@@ -3,9 +3,10 @@
 class CreateAdministrateModelContextProtocolFeedbacks < ActiveRecord::Migration[8.1]
   def change
     admin_foreign_key = Administrate::MCP.config.admin_foreign_key
+    admin_foreign_key_type = Administrate::MCP.config.admin_foreign_key_type
 
     create_table :administrate_mcp_feedbacks, id: :uuid, if_not_exists: true do |t|
-      t.uuid admin_foreign_key
+      t.column admin_foreign_key, admin_foreign_key_type
       t.uuid :api_key_id
       t.integer :category, null: false
       t.string :resource_name
