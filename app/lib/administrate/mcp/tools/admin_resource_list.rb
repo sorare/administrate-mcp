@@ -104,12 +104,12 @@ module Administrate
           scope = apply_sort(scope, dashboard, sort, sort_direction)
           records = scope.page(page).per(per_page)
 
-          response = build_response(records, dashboard, page, per_page, fields:, expand:)
+          response = build_response(records, dashboard, page, per_page, fields:, expand:, admin:)
           columns = response[:columns].drop(1).map(&:to_sym)
           json_response(response, meta: ToolViews::FieldHints.meta(entry, dashboard, columns, admin:))
         end
 
-        def self.build_response(records, dashboard, page, per_page, fields: nil, expand: nil)
+        def self.build_response(records, dashboard, page, per_page, fields: nil, expand: nil, admin: nil)
           attrs, expand_set =
             resolve_attributes_and_expansions(dashboard, fields, expand, :collection_attributes, MAX_EXPAND)
           columns = FieldSerializer.resolve_columns(dashboard, attrs)
@@ -119,7 +119,7 @@ module Administrate
             rows:
               records.map do |r|
                 [FieldSerializer.admin_url_for(r)] +
-                  FieldSerializer.serialize_row(r, dashboard, columns:, expand: expand_set)
+                  FieldSerializer.serialize_row(r, dashboard, columns:, expand: expand_set, admin:)
               end,
             meta: {
               page:,

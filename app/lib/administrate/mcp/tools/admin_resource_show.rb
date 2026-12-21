@@ -89,7 +89,8 @@ module Administrate
           authorize_resource!(admin, record, :show?)
 
           json_response(
-            FieldSerializer.serialize(record, dashboard, attributes: attrs, expand: expand_set, resolve_getters: true),
+            FieldSerializer.serialize(record, dashboard, attributes: attrs, expand: expand_set, resolve_getters: true,
+                                                         admin:),
             meta: ToolViews::FieldHints.meta(entry, dashboard, attrs, admin:)
           )
         end
@@ -110,7 +111,7 @@ module Administrate
                 { id: single_id, error: "You are not authorized to show this #{resource}" }
               else
                 [FieldSerializer.admin_url_for(record)] +
-                  FieldSerializer.serialize_row(record, dashboard, columns:, expand:)
+                  FieldSerializer.serialize_row(record, dashboard, columns:, expand:, admin:)
               end
             end
 

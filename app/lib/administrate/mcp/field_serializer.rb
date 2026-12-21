@@ -19,7 +19,7 @@ module Administrate
       # and only single-record callers set it. Resolving them per row would turn one list call into
       # a query per row.
       AttributeSource =
-        Struct.new(:record, :attr_name, :field_spec, :resolve_getters) do
+        Struct.new(:record, :attr_name, :field_spec, :resolve_getters, :admin) do
           def value
             return field_spec.new(attr_name, nil, :show, resource: record).data if getter?
 
@@ -32,7 +32,7 @@ module Administrate
         end
 
       class << self
-        def serialize(record, dashboard, attributes: nil, expand: nil, resolve_getters: false)
+        def serialize(record, dashboard, attributes: nil, expand: nil, resolve_getters: false, admin: nil)
           attrs = exposed_attributes(dashboard, attributes)
           attrs.each_with_object({ url: admin_url_for(record) }) do |attr_name, hash|
             field_spec = dashboard.attribute_types[attr_name]
@@ -41,7 +41,7 @@ module Administrate
             next if skip_field?(resolve_field_class(field_spec))
 
             hash[attr_name] = serialize_single(
-              AttributeSource.new(record, attr_name, field_spec, resolve_getters),
+              AttributeSource.new(record, attr_name, field_spec, resolve_getters, admin),
               expand
             )
           end
@@ -97,9 +97,10 @@ module Administrate
           end
         end
 
-        def serialize_row(record, dashboard, columns:, expand: nil, resolve_getters: false)
+        def serialize_row(record, dashboard, columns:, expand: nil, resolve_getters: false, admin: nil)
           columns.map do |attr_name|
-            source = AttributeSource.new(record, attr_name, dashboard.attribute_types[attr_name], resolve_getters)
+            source = AttributeSource.new(record, attr_name, dashboard.attribute_types[attr_name], resolve_getters,
+                                         admin)
             serialize_single(source, expand)
           end
         end
@@ -153,7 +154,7 @@ module Administrate
           relation = has_many_relation(source)
           return nil unless relation
 
-          { count: relation_count(relation) }
+          { count: relation_count(admin_scope(source.admin, relation)) }
         rescue StandardError
           nil
         end
@@ -162,9 +163,26 @@ module Administrate
           relation = has_many_relation(source)
           return nil unless relation
 
-          { count: relation_count(relation), items: expanded_items(relation) }
+          admin = source.admin
+          unless admin.nil? || permitted?(admin, relation.klass, :index?)
+            error = "You are not authorized to list #{relation.klass.name.underscore}"
+            return serialize_has_many(source).merge(error:)
+          end
+
+          relation = admin_scope(admin, relation)
+          { count: relation_count(relation), items: expanded_items(relation, admin) }
         rescue StandardError
           nil
+        end
+
+        def admin_scope(admin, relation) = admin ? authorization.scope(admin, relation) : relation
+
+        def authorization = Administrate::MCP.config.authorization
+
+        def permitted?(admin, target, action)
+          authorization.authorized?(admin, target, action)
+        rescue StandardError
+          false
         end
 
         def has_many_relation(source) # rubocop:disable Naming/PredicatePrefix
@@ -172,13 +190,13 @@ module Administrate
           value.is_a?(ActiveRecord::Relation) ? value : nil
         end
 
-        def expanded_items(relation)
+        def expanded_items(relation, admin)
           related_records = relation.limit(MAX_EXPAND_ITEMS)
           dashboard_class = "#{relation.klass.name}Dashboard".safe_constantize
           return related_records.map(&:to_s) unless dashboard_class
 
           dash = dashboard_class.new
-          related_records.map { |r| serialize(r, dash, attributes: dash.collection_attributes) }
+          related_records.map { |r| serialize(r, dash, attributes: dash.collection_attributes, admin:) }
         end
 
         def relation_count(relation)
@@ -189,7 +207,7 @@ module Administrate
 
         def serialize_belongs_to(source)
           related = source.value
-          related ? build_related_hash(related) : nil
+          related ? build_related_hash(related, source.admin) : nil
         rescue StandardError
           nil
         end
@@ -200,7 +218,7 @@ module Administrate
           related = source.value
           return nil unless related
 
-          build_related_hash(related).merge(type: related.class.name)
+          build_related_hash(related, source.admin).merge(type: related.class.name)
         rescue StandardError
           nil
         end
@@ -234,9 +252,11 @@ module Administrate
           value.to_s
         end
 
-        def build_related_hash(related)
-          display = display_resource_for(related)
+        def build_related_hash(related, admin = nil)
           result = { id: related.id }
+          return result unless admin.nil? || permitted?(admin, related, :show?)
+
+          display = display_resource_for(related)
           result[:display] = display if display != "#{related.class.name.demodulize} ##{related.id}"
           result[:slug] = related.slug if related.respond_to?(:slug)
           result

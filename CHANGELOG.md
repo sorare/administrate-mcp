@@ -20,6 +20,12 @@ minor release may change behaviour a host depends on; the entry says so when it 
   `admin_resource_show`, and the records `admin_resource_action` and `admin_resource_write` act on.
   A record outside it is not found. `admin_resource_show` also checks `show?` on each record it
   returns, not only on the model class; a batch answers a refused record as a row error.
+- Associated records are read with the associated resource's authorization: an expanded has-many
+  needs `index?` on its model and lists only the rows in its scope (otherwise the answer is `count`
+  and `error`), a has-many count is taken within that scope, and a belongs-to or polymorphic value
+  carries the record's display name and slug only when `show?` allows it, its `id` otherwise.
+  `FieldSerializer.serialize` and `serialize_row` take an `admin:` keyword for this; without it they
+  check nothing, as before.
 
 ### Added
 

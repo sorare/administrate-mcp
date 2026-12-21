@@ -225,6 +225,11 @@ reach the resource and then on each record read. Every record the tools list, re
 is looked up in the policy's `Scope` (`resolve`, as Administrate's `scoped_resource`), within the
 dashboard's `MCP_BASE_SCOPE`; a policy without a `Scope` leaves the relation as it is.
 
+Associated records follow the same rules. A has-many is counted and expanded within the associated
+resource's scope, and expanding one needs `index?` on its model, or the answer carries `count` and
+an `error` instead of `items`. A belongs-to or polymorphic value shows the associated record's
+display name and slug only when `show?` allows that record; otherwise it is its `id` alone.
+
 Both inherit `authorize_roles!` from `Authorization::Base`: a tool's `requires_roles` (or
 `default_required_roles`) is checked with `admin.can_access?(*roles)`. An admin class that does not
 answer `can_access?` raises `Administrate::MCP::ConfigurationError` rather than letting the call
