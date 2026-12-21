@@ -57,7 +57,7 @@ about your application; everything host-specific goes through `Administrate::MCP
   decided about. See [Declaring actions](#declaring-actions).
 - Create and update through each resource's own Administrate form, opt-in, with
   `admin_resource_write`: a preview that saves nothing and shows the record or the before/after of
-  each change, then the write with the preview's single-use token. See
+  each change, with the name of the record each `belongs_to` points to, then the write with the preview's single-use token. See
   [Creating and updating records](#creating-and-updating-records).
 - Presigned uploads for Shrine attachments, opt-in: `uploads_prepare` hands out presigned `POST`
   URLs for one action or write and one attribute, and an action declared with `uploads:`, or
