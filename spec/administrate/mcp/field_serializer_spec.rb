@@ -115,6 +115,26 @@ RSpec.describe Administrate::MCP::FieldSerializer do
       expect(loads).not_to have_key('Gadget Load')
     end
 
+    it 'counts the same records within MCP_BASE_SCOPE whether it expands them or not, with one query' do
+      create(:gadget, widget:, label: 'Dial')
+      create(:gadget, widget:, label: 'Knob')
+      stub_const('GadgetDashboard::MCP_BASE_SCOPE', -> { Gadget.where(label: 'Dial') })
+      Administrate::MCP::DashboardRegistry.reset!
+      queries = []
+      record_query = ->(*, payload) { queries << payload[:name] }
+
+      collapsed = ActiveSupport::Notifications.subscribed(record_query, 'sql.active_record') do
+        described_class.serialize(widget, dashboard, attributes: %i[gadgets])[:gadgets]
+      end
+      expanded = described_class.serialize(widget, dashboard, attributes: %i[gadgets], expand: Set[:gadgets])[:gadgets]
+
+      expect(collapsed).to eq(count: 1)
+      expect(expanded[:count]).to eq(collapsed[:count])
+      expect(queries).to eq(['Gadget Count'])
+    ensure
+      Administrate::MCP::DashboardRegistry.reset!
+    end
+
     it 'does not expand fields outside the expand set' do
       result = described_class.serialize(widget, dashboard, attributes: %i[gadgets], expand: Set[:other])
 
