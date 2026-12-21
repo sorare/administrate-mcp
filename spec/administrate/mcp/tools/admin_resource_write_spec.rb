@@ -38,6 +38,15 @@ RSpec.describe Administrate::MCP::Tools::AdminResourceWrite do
       expect(Article.count).to eq(0)
     end
 
+    it 'reads back the records the form assigns to an association' do
+      widgets = create_list(:widget, 2)
+      arguments = { attributes: attributes.merge('widget_ids' => widgets.map(&:id)) }
+
+      read_backs = [call_tool(**arguments), call_tool(**arguments, preview_token: token_for(**arguments))]
+
+      expect(read_backs.map { data_of(it)[:read_back]['widget_ids'] }).to all(eq(widgets.map(&:id).sort))
+    end
+
     it 'creates the record through the admin controller with the token of the preview' do
       response = call_tool(attributes:, preview_token: token_for(attributes:))
 
@@ -258,6 +267,18 @@ RSpec.describe Administrate::MCP::Tools::AdminResourceWrite do
 
       expected = { 'widget_ids' => { before: [kept.id, dropped.id].sort, after: [kept.id, added.id].sort } }
       expect([changes, written]).to all(eq(expected))
+    end
+
+    it 'finds the record through the base scope of its dashboard' do
+      entry = Administrate::MCP::DashboardRegistry.find('article').dup
+      entry.base_scope = -> { Article.where.not(id: article.id) }
+      allow(Administrate::MCP::DashboardRegistry).to receive(:find).and_call_original
+      allow(Administrate::MCP::DashboardRegistry).to receive(:find).with('article').and_return(entry)
+
+      response = call_tool(id: article.id, attributes: { 'title' => 'Renamed' })
+
+      expect(text_of(response)).to include("No article has the id #{article.id}")
+      expect(article.reload.title).to eq('Draft notes')
     end
 
     it 'previews the changes without making them' do

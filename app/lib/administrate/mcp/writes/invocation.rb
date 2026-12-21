@@ -202,7 +202,8 @@ module Administrate
         end
 
         def read_back(record)
-          record.attributes.slice(*shown_names).compact.to_h do |name, value|
+          values = record.attributes.merge(association_values(record).compact_blank)
+          values.slice(*shown_names).compact.to_h do |name, value|
             [name, hidden?(name) ? FILTERED : value(value)]
           end
         end
