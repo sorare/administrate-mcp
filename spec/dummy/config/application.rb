@@ -28,6 +28,7 @@ module Dummy
     config.secret_key_base = 'dummy-secret-key-base-for-specs-only'
     config.cache_store = :memory_store
     config.hosts.clear
+    config.filter_parameters += %i[body]
     config.logger = Logger.new(File.expand_path('../log/test.log', __dir__))
   end
 end
