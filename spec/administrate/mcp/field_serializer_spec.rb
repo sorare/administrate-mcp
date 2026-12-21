@@ -68,6 +68,58 @@ RSpec.describe Administrate::MCP::FieldSerializer do
       expect(result[:gadgets][:items].first[:label]).to eq(gadget.label)
     end
 
+    it 'loads the associations of the expanded records at once, and only counts their collections' do
+      stub_const('WidgetDashboard::COLLECTION_ATTRIBUTES', %i[id admin gadgets])
+      article = create(:article, widgets: Array.new(3) { create(:gadget).widget })
+      loads = Hash.new(0)
+      count_load = ->(*, payload) { loads[payload[:name]] += 1 }
+
+      result = ActiveSupport::Notifications.subscribed(count_load, 'sql.active_record') do
+        described_class.serialize(article, ArticleDashboard.new, attributes: %i[widgets], expand: Set[:widgets])
+      end
+
+      expect(result[:widgets][:items].pluck(:admin)).to all(include(:id, :display))
+      expect(loads).to include('Admin Load' => 1, 'Gadget Count' => 3)
+      expect(loads).not_to have_key('Gadget Load')
+    end
+
+    it 'answers nothing and reports it when the model of a MCP_BASE_SCOPE has no primary key' do
+      widget = create(:gadget).widget
+      create(:gadget)
+      stub_const('GadgetDashboard::MCP_BASE_SCOPE', -> { Gadget.where.not(widget_id: nil) })
+      Administrate::MCP::DashboardRegistry.reset!
+      allow(Gadget).to receive(:primary_key).and_return(nil)
+      errors = []
+      allow(Administrate::MCP.config).to receive(:on_error).and_return(->(error) { errors << error.message })
+
+      fields = described_class.serialize(widget.reload, WidgetDashboard.new, attributes: %i[gadgets])
+
+      expect(fields[:gadgets]).to be_nil
+      expect(errors).to eq(['MCP_BASE_SCOPE of GadgetDashboard needs a primary key on Gadget'])
+    ensure
+      Administrate::MCP::DashboardRegistry.reset!
+    end
+
+    it 'counts the same records within MCP_BASE_SCOPE whether it expands them or not, with one query' do
+      create(:gadget, widget:, label: 'Dial')
+      create(:gadget, widget:, label: 'Knob')
+      stub_const('GadgetDashboard::MCP_BASE_SCOPE', -> { Gadget.where(label: 'Dial') })
+      Administrate::MCP::DashboardRegistry.reset!
+      queries = []
+      record_query = ->(*, payload) { queries << payload[:name] }
+
+      collapsed = ActiveSupport::Notifications.subscribed(record_query, 'sql.active_record') do
+        described_class.serialize(widget, dashboard, attributes: %i[gadgets])[:gadgets]
+      end
+      expanded = described_class.serialize(widget, dashboard, attributes: %i[gadgets], expand: Set[:gadgets])[:gadgets]
+
+      expect(collapsed).to eq(count: 1)
+      expect(expanded[:count]).to eq(collapsed[:count])
+      expect(queries).to eq(['Gadget Count'])
+    ensure
+      Administrate::MCP::DashboardRegistry.reset!
+    end
+
     it 'does not expand fields outside the expand set' do
       result = described_class.serialize(widget, dashboard, attributes: %i[gadgets], expand: Set[:other])
 

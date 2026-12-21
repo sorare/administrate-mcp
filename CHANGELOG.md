@@ -10,6 +10,29 @@ minor release may change behaviour a host depends on; the entry says so when it 
 
 ### Security
 
+- **Behaviour change:** `admin_resource_list`, `admin_resource_show`, `admin_resource_list_resources` and any other
+  `AdminDashboardTool` now check `requires_roles` and `default_required_roles`, as the other tools do. They only
+  asked the authorization adapter about the resource. A host that sets `default_required_roles` and
+  lets its policies decide who reads what clears the roles of each of these tools with an empty `requires_roles`:
+  see [Authorization adapters](docs/configuration.md#authorization-adapters).
+- **Behaviour change:** `admin_resource_list` now needs `show?` on a record to answer, through `fields` or `expand`, an
+  attribute the index page does not list. A row it denies stays in the answer with `null` for these
+  attributes, and `meta.not_authorized` says which attributes and rows. The `id` and `COLLECTION_ATTRIBUTES` still
+  need `index?` alone.
+- **Behaviour change:** the `query` of `admin_resource_list` no longer searches an attribute whose field class is in
+  `config.skipped_field_classes`, nor a field of an associated record that the dashboard of that record hides, with
+  `MCP_SKIPPED_ATTRIBUTES` or by its field class. It does not search an association at all when its dashboard is left out
+  of the MCP, with `MCP_EXPOSED = false` or because it is outside `config.dashboard_paths`. An association to a model
+  without a dashboard is searched as before.
+- **Behaviour change:** `expand` follows the dashboard of the associated model. One left out of the MCP, with
+  `MCP_EXPOSED = false` or because it is outside `config.dashboard_paths`, answers `count` and an `error` instead of
+  `items`. A model without a dashboard expands as before.
+- **Behaviour change:** the `count` of a has-many, expanded or not, and the records `expand` answers are within the
+  `MCP_BASE_SCOPE` of the associated dashboard, so a count can be lower than before.
+- **Behaviour change:** `admin_resource_list` refuses a `sort` on an attribute whose field class is in
+  `config.skipped_field_classes`, on an encrypted attribute and on a `jsonb` column. It also refuses, and
+  `admin_resource_list_resources` no longer lists, the foreign key filter of an association the dashboard hides, unless
+  `COLLECTION_FILTERS` declares it.
 - `admin_resource_write` refuses a record whose own class is never written (the admin class,
   `Administrate::MCP::ApiKey` or one of `config.writes.rejected_models`), even when the call names the resource
   of its parent class. It checked only the model of the resource. This matters to a host that rejects a
@@ -32,6 +55,11 @@ minor release may change behaviour a host depends on; the entry says so when it 
 - An authorization code or a refresh token is exchanged once, even when two requests for it overlap: the second
   gets `invalid_grant`. A client that sends the same refresh token twice at the same time must keep the answer of
   the request that succeeded. When the new token cannot be saved, the code or refresh token stays usable.
+
+### Fixed
+
+- `expand` ran one query per expanded record for each `belongs_to` its dashboard lists. It now loads them with one
+  query per association.
 
 ## [0.13.0] - 2026-12-21
 

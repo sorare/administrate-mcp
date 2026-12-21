@@ -29,13 +29,16 @@ base class, is not applied to every resource. A subclass that wants one declares
   characters; the detail of one resource gives all of it. Put what a caller needs to pick the
   resource in that first sentence.
 - `MCP_SKIPPED_ATTRIBUTES = %i[email]` keeps attributes visible in the admin UI but out of MCP
-  reads, listings and field selection.
-- `MCP_EXPOSED = false` leaves the dashboard out of the MCP registry entirely. The engine's own
-  dashboards (`Administrate::MCP::ApiKeyDashboard` and `Administrate::MCP::FeedbackDashboard`) and
-  their subclasses are left out by default; `MCP_EXPOSED = true` on a subclass exposes it.
+  reads, listings, field selection, search and sorting. Naming an association also removes its
+  foreign key filter; declare the filter in `COLLECTION_FILTERS` to keep it.
+- `MCP_EXPOSED = false` leaves the dashboard out of the MCP registry entirely, and other resources do
+  not expand or search an association to its model. The engine's own dashboards
+  (`Administrate::MCP::ApiKeyDashboard` and `Administrate::MCP::FeedbackDashboard`) and their
+  subclasses are left out by default; `MCP_EXPOSED = true` on a subclass exposes it.
 - Namespaced models work through the dashboard's own `self.model`, as in Administrate.
 - `MCP_BASE_SCOPE` replaces the model's default scope for MCP reads, mirroring an admin controller's
-  `scoped_resource`.
+  `scoped_resource`. The model needs a primary key: without one, a has-many to it answers `null` and
+  the error goes to `config.on_error`.
 - `COLLECTION_FILTERS` are published as filters; a one-argument lambda is a boolean filter, applied
   for `true` and refused for any other value, `false` included, a two-argument one takes a value. Foreign key columns are filterable without being declared. A
   filter name that is neither is refused, in `filters` and as `name:value` in `query`, rather than
@@ -122,6 +125,11 @@ returns no rows instead of raising an error.
 When the exact search finds nothing, the tool falls back to Administrate's own search, which matches
 rows that contain the term. `meta.match` says which one answered: `exact` or `fuzzy`. A fuzzy page
 can hold a record the caller did not mean, so the tool description asks to confirm it first.
+
+Both search the attributes the dashboard's `search_attributes` returns, without those the MCP never
+reads: the `MCP_SKIPPED_ATTRIBUTES` and the fields of a class in `skipped_field_classes`. The
+`searchable_fields` of an association follow the same rule, read from the dashboard of the
+associated model, and none is searched when that dashboard is left out of the MCP.
 
 Search is implemented by `FastSearch`, a subclass of `Administrate::Search` that calls methods that
 class treats as internal (`search_attributes`, `searchable_fields`, `query_table_name`,

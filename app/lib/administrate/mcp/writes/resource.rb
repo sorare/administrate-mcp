@@ -101,7 +101,7 @@ module Administrate
 
         def hidden_attributes
           encrypted = model_class.respond_to?(:encrypted_attributes) ? model_class.encrypted_attributes.to_a : []
-          (DashboardRegistry.skipped_attributes(dashboard_class) + skipped_fields + encrypted)
+          (DashboardRegistry.hidden_attributes(dashboard) + encrypted)
             .flat_map { |attribute| [attribute.to_s, *written_names(attribute)] }.uniq
         end
 
@@ -118,14 +118,6 @@ module Administrate
           return unless self.class.rejected?(written_class)
 
           raise InvalidArgumentError, format(REJECTED_ERROR, name: written_class.name.underscore)
-        end
-
-        def skipped_fields
-          skipped = Administrate::MCP.config.skipped_field_classes
-          dashboard_class::ATTRIBUTE_TYPES.keys.select do |attribute|
-            field_class = FieldSerializer.resolve_field_class(dashboard_class::ATTRIBUTE_TYPES[attribute])
-            field_class.is_a?(Class) && field_class.ancestors.any? { |ancestor| skipped.include?(ancestor.name) }
-          end
         end
 
         def written_names(attribute)

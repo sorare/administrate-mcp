@@ -237,15 +237,32 @@ refusal whether or not the record exists. A `show?` that needs a record to answe
 is looked up in the policy's `Scope` (`resolve`, as Administrate's `scoped_resource`), within the
 dashboard's `MCP_BASE_SCOPE`; a policy without a `Scope` leaves the relation as it is.
 
+`admin_resource_list` needs `index?` alone for the `id` and the attributes the index page lists
+(`COLLECTION_ATTRIBUTES`). When `fields` or `expand` asks for more, `show?` is checked on each row: a row it denies stays, with
+`null` for these attributes and only the count of an association the index page lists, and `meta.not_authorized` names the
+attributes and the positions of these rows.
+
 Associated records follow the same rules. A has-many is counted and expanded within the associated
-resource's scope, and expanding one needs `index?` on its model, or the answer carries `count` and
-an `error` instead of `items`. A belongs-to or polymorphic value shows the associated record's
+resource's scope and the `MCP_BASE_SCOPE` of its dashboard. Expanding one needs `index?` on its model
+and a dashboard the MCP exposes, or the answer carries `count` and an `error` instead of `items`. A belongs-to or polymorphic value shows the associated record's
 display name and slug only when `show?` allows that record; otherwise it is its `id` alone.
 
 Both inherit `authorize_roles!` from `Authorization::Base`: a tool's `requires_roles` (or
 `default_required_roles`) is checked with `admin.can_access?(*roles)`. An admin class that does not
 answer `can_access?` raises `Administrate::MCP::ConfigurationError` rather than letting the call
 through. Clear `default_required_roles`, give the class the method, or override `authorize_roles!`.
+
+The roles apply to every tool, those that read included, and come before the policy of the resource.
+When the policies alone should decide who reads what, keep `default_required_roles` for the other
+tools and clear it for the ones that read, with an empty `requires_roles`:
+
+```ruby
+Rails.application.config.to_prepare do
+  Administrate::MCP::Tools::AdminResourceListResources.requires_roles
+  Administrate::MCP::Tools::AdminResourceList.requires_roles
+  Administrate::MCP::Tools::AdminResourceShow.requires_roles
+end
+```
 
 `report_mcp_improvement` requires no role: reporting that a tool description or result is wrong is
 not a privileged action, so it stays open to any authenticated admin regardless of

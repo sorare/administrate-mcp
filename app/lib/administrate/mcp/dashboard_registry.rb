@@ -10,10 +10,38 @@ module Administrate
     # default scope for MCP reads — mirroring an admin controller's custom scoped_resource.
     # The engine's own dashboards and their subclasses are left out unless they set MCP_EXPOSED = true.
     class DashboardRegistry
+      KEPT_ALIAS = 'mcp_kept'
+
       Entry =
         Struct.new(:dashboard_class, :model_class, :description, :base_scope, keyword_init: true) do
           def scope
             base_scope ? base_scope.call : model_class.all
+          end
+
+          def within_base_scope(relation)
+            return relation unless base_scope
+
+            kept = scope.unscope(:order, :limit, :offset)
+            keys = Array(model_class.primary_key)
+            return report_missing_primary_key if keys.empty?
+
+            key_columns = Arel::Nodes::Grouping.new(keys.map { |key| model_class.arel_table[key] })
+            relation.where(key_columns.in(keys_of(kept, keys).arel))
+          end
+
+          private
+
+          def report_missing_primary_key
+            message = "MCP_BASE_SCOPE of #{dashboard_class.name} needs a primary key on #{model_class.name}"
+            BaseTool.report_error(Administrate::MCP::Error.new(message))
+            nil
+          end
+
+          def keys_of(kept, keys)
+            kept_records = Arel::Table.new(KEPT_ALIAS)
+            model_class.base_class.unscoped
+                       .from(kept.reselect(*keys), KEPT_ALIAS)
+                       .select(keys.map { |key| kept_records[key] })
           end
         end
 
@@ -80,9 +108,33 @@ module Administrate
           class_name.delete_suffix('Dashboard').safe_constantize
         end
 
+        def entry_for(model_class)
+          registry[model_class.name.underscore]
+        end
+
+        def dashboard_class_for(model_class)
+          entry_for(model_class)&.dashboard_class || "#{model_class.name}Dashboard".safe_constantize
+        end
+
+        def withheld?(model_class)
+          entry_for(model_class).nil? && dashboard_class_for(model_class).present?
+        end
+
+        def within_base_scope(relation)
+          entry = entry_for(relation.klass)
+          entry ? entry.within_base_scope(relation) : relation
+        end
+
         def skipped_attributes(dashboard)
           dashboard_class = dashboard.is_a?(Class) ? dashboard : dashboard.class
           Array(dashboard_constant(dashboard_class, :MCP_SKIPPED_ATTRIBUTES)).map(&:to_sym)
+        end
+
+        def hidden_attributes(dashboard)
+          skipped_fields = dashboard.attribute_types.select do |_, field_spec|
+            FieldSerializer.skip_field?(FieldSerializer.resolve_field_class(field_spec))
+          end
+          skipped_attributes(dashboard) | skipped_fields.keys
         end
 
         private

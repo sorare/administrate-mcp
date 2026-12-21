@@ -38,6 +38,52 @@ RSpec.describe Administrate::MCP::DashboardRegistry do
     end
   end
 
+  describe 'Entry#within_base_scope' do
+    def within(model_class, relation, &base_scope)
+      described_class::Entry.new(model_class:, base_scope:).within_base_scope(relation)
+    end
+
+    it 'keeps the records of the relation that the base scope holds' do
+      kept, = create_list(:gadget, 2, label: 'Dial')
+      create(:gadget, widget: kept.widget, label: 'Knob')
+
+      expect(within(Gadget, kept.widget.gadgets) { Gadget.where(label: 'Dial').order(:label).limit(1) }).to eq([kept])
+    end
+
+    it 'takes a base scope that eager loads with a condition' do
+      kept, = create_list(:gadget, 2)
+
+      records = within(Gadget, Gadget.all) { Gadget.eager_load(:widget).where(widgets: { name: kept.widget.name }) }
+
+      expect(records).to eq([kept])
+    end
+
+    it 'takes a table name that gives its schema' do
+      stub_const('PublicGadget', Class.new(ApplicationRecord) { self.table_name = 'public.gadgets' })
+      kept, = create_list(:gadget, 2)
+
+      records = within(PublicGadget, PublicGadget.all) { PublicGadget.where(id: kept.id) }
+
+      expect(records.map(&:id)).to eq([kept.id])
+    end
+
+    it 'compares every column of a composite primary key' do
+      stub_const('Placement', Class.new(ApplicationRecord) do
+        self.table_name = 'article_widgets'
+        self.primary_key = %w[article_id widget_id]
+      end)
+      widgets = create_list(:widget, 2)
+      articles = create_list(:article, 2, widgets:)
+      kept = articles.zip(widgets).map { |article, widget| [article.id, widget.id] }
+
+      records = within(Placement, Placement.where(article_id: articles.first.id)) do
+        Placement.where(Placement.primary_key => kept)
+      end
+
+      expect(records.map(&:id)).to eq([kept.first])
+    end
+  end
+
   describe 'constants defined at the top level of the host' do
     before do
       stub_const('MCP_DESCRIPTION', 'a stray host constant')

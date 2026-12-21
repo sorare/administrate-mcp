@@ -54,6 +54,10 @@ RSpec.describe Administrate::MCP::Tools::AdminResourceList do
     it_behaves_like 'a tool reporting resource errors', verb: 'list'
 
     describe 'search' do
+      def total_counts(resource, queries)
+        queries.map { |query| call(resource:, query:)['meta']['total_count'] }
+      end
+
       it 'does not search an attribute the MCP never reads' do
         stub_const('WidgetDashboard::MCP_SKIPPED_ATTRIBUTES', %i[slug])
         Widget.first.update!(slug: 'zebra-4821')
@@ -67,6 +71,71 @@ RSpec.describe Administrate::MCP::Tools::AdminResourceList do
         stub_const('WidgetDashboard::MCP_SKIPPED_ATTRIBUTES', WidgetDashboard.new.search_attributes)
 
         expect(call(resource: 'widget', query: 'zebra-4821')['meta']['total_count']).to eq(0)
+      end
+
+      it 'does not search an attribute whose field class the MCP never reads' do
+        stub_const('SecretField', Class.new(Administrate::Field::String))
+        Administrate::MCP.config.skip_field('SecretField')
+        stub_const('WidgetDashboard::ATTRIBUTE_TYPES', WidgetDashboard::ATTRIBUTE_TYPES.merge(slug: SecretField))
+        Widget.first.update!(slug: 'zebra-4821')
+
+        expect(total_counts('widget', %w[zebra-4821 zebra-4* zebra-4])).to all(eq(0))
+        expect(total_counts('widget', [Widget.first.name])).to eq([1])
+      end
+
+      it 'searches the attributes the dashboard chooses, without those the MCP never reads' do
+        stub_const('WidgetDashboard::MCP_SKIPPED_ATTRIBUTES', %i[slug])
+        WidgetDashboard.define_method(:search_attributes) { %i[slug name] }
+        widget = create(:widget, name: 'giraffe', slug: 'zebra-4821')
+
+        expect(total_counts('widget', ['giraffe', 'zebra-4821', widget.id])).to eq([1, 0, 0])
+      ensure
+        WidgetDashboard.remove_method(:search_attributes)
+      end
+
+      context 'with an association the dashboard searches' do
+        before do
+          stub_const('GadgetDashboard::ATTRIBUTE_TYPES', GadgetDashboard::ATTRIBUTE_TYPES.merge(
+                                                           widget: Administrate::Field::BelongsTo.with_options(
+                                                             searchable: true, searchable_fields: %w[name slug]
+                                                           )
+                                                         ))
+          create(:gadget, label: 'collar', widget: create(:widget, name: 'giraffe', slug: 'zebra-4821'))
+        end
+
+        it 'searches the fields of the associated record' do
+          expect(total_counts('gadget', %w[giraffe zebra-4821 collar])).to all(eq(1))
+        end
+
+        it 'does not search a field the associated dashboard hides by name' do
+          stub_const('WidgetDashboard::MCP_SKIPPED_ATTRIBUTES', %i[slug])
+
+          expect(total_counts('gadget', %w[giraffe collar])).to all(eq(1))
+          expect(total_counts('gadget', %w[zebra-4821 zebra-4* zebra-4])).to all(eq(0))
+        end
+
+        it 'does not search a field the associated dashboard hides by field class' do
+          stub_const('WidgetDashboard::ATTRIBUTE_TYPES',
+                     WidgetDashboard::ATTRIBUTE_TYPES.merge(slug: Administrate::Field::Password))
+
+          expect(total_counts('gadget', %w[giraffe collar])).to all(eq(1))
+          expect(total_counts('gadget', %w[zebra-4821 zebra-4* zebra-4])).to all(eq(0))
+        end
+
+        it 'still searches the other attributes when the associated dashboard hides every field' do
+          stub_const('WidgetDashboard::MCP_SKIPPED_ATTRIBUTES', %i[name slug])
+
+          expect(total_counts('gadget', %w[collar colla giraffe])).to eq([1, 1, 0])
+        end
+
+        it 'does not search an association whose dashboard sets MCP_EXPOSED to false' do
+          stub_const('WidgetDashboard::MCP_EXPOSED', false)
+          Administrate::MCP::DashboardRegistry.reset!
+
+          expect(total_counts('gadget', %w[collar giraffe giraf zebra-4*])).to eq([1, 0, 0, 0])
+        ensure
+          Administrate::MCP::DashboardRegistry.reset!
+        end
       end
 
       it 'matches an exact slug' do
@@ -134,6 +203,36 @@ RSpec.describe Administrate::MCP::Tools::AdminResourceList do
         expect(call(resource: 'widget', filters: { 'admin_id' => widget.admin_id })['meta']['total_count']).to eq(1)
       end
 
+      it 'rejects the foreign key filter of an association MCP_SKIPPED_ATTRIBUTES hides' do
+        stub_const('ArticleDashboard::MCP_SKIPPED_ATTRIBUTES', %i[author subject])
+
+        %w[author_id subject_id subject_type].each do |name|
+          result = described_class.call(server_context:, resource: 'article', filters: { name => admin.id })
+
+          expect(result.content.first[:text]).to include("Unknown filters: #{name}").and include('featured_widget_slug')
+        end
+      end
+
+      it 'rejects a foreign key filter MCP_SKIPPED_ATTRIBUTES hides by its column' do
+        stub_const('ArticleDashboard::MCP_SKIPPED_ATTRIBUTES', %i[author_id])
+
+        result = described_class.call(server_context:, resource: 'article', filters: { 'author_id' => admin.id })
+
+        expect(result.content.first[:text]).to include('Unknown filters: author_id')
+      end
+
+      it 'applies a filter the dashboard declares on the foreign key of an association it hides' do
+        stub_const('ArticleDashboard::MCP_SKIPPED_ATTRIBUTES', %i[author])
+        stub_const('ArticleDashboard::COLLECTION_FILTERS',
+                   { 'author_id' => ->(scope, value) { scope.where(author_id: value) } })
+        create(:article)
+        create(:article, author: admin)
+
+        data = call(resource: 'article', filters: { 'author_id' => admin.id })
+
+        expect(data['meta']['total_count']).to eq(1)
+      end
+
       it 'rejects an unknown filter' do
         result = described_class.call(server_context:, resource: 'widget', filters: { 'nope' => 1 })
 
@@ -185,6 +284,26 @@ RSpec.describe Administrate::MCP::Tools::AdminResourceList do
         result = described_class.call(server_context:, resource: 'widget', sort: 'slug')
 
         expect(result.content.first[:text]).to include('Unknown sort fields: slug')
+      end
+
+      it 'rejects a sort on an attribute whose field class the MCP never reads' do
+        result = described_class.call(server_context:, resource: 'widget', sort: 'secret')
+
+        expect(result.content.first[:text]).to include('Unknown sort fields: secret')
+      end
+
+      it 'rejects a sort on an encrypted attribute' do
+        allow(Widget).to receive(:encrypted_attributes).and_return(Set[:slug])
+
+        result = described_class.call(server_context:, resource: 'widget', sort: 'slug')
+
+        expect(result.content.first[:text]).to include('Unknown sort fields: slug')
+      end
+
+      it 'rejects a sort on a jsonb column' do
+        result = described_class.call(server_context:, resource: 'article', sort: 'metadata')
+
+        expect(result.content.first[:text]).to include('Unknown sort fields: metadata')
       end
 
       it 'rejects an unknown sort field' do
@@ -254,6 +373,68 @@ RSpec.describe Administrate::MCP::Tools::AdminResourceList do
         result = described_class.call(server_context:, resource: 'widget', expand: %w[name])
 
         expect(result.content.first[:text]).to include('Unknown expandable associations: name')
+      end
+    end
+
+    describe 'attributes outside the collection of a record the admin may not show' do
+      let(:refused) { create(:widget, name: 'refused', slug: 'refused-slug') }
+      let(:shown) { create(:widget, name: 'shown', slug: 'shown-slug') }
+      let(:adapter) do
+        Class.new(Administrate::MCP::Authorization::Base) do
+          attr_reader :asked
+
+          def authorized?(_admin, target, action)
+            return true unless action == :show? && target.is_a?(Widget)
+
+            (@asked ||= []) << target.id
+            target.name != 'refused'
+          end
+        end.new
+      end
+
+      before do
+        create(:gadget, widget: refused)
+        create(:gadget, widget: shown)
+        Administrate::MCP.config.authorization = adapter
+      end
+
+      def row(data, record) = data['columns'].zip(data['rows'].find { |values| values.include?(record.id) }).to_h
+
+      it 'leaves them out of that row alone, and says so' do
+        data = call(resource: 'widget', fields: %w[id name slug], sort: 'name')
+        position = data['rows'].index { |values| values.include?(refused.id) }
+
+        expect(row(data, refused)).to include('name' => 'refused', 'slug' => nil)
+        expect(row(data, shown)).to include('slug' => 'shown-slug')
+        expect(data['meta']['not_authorized']).to include('attributes' => %w[slug], 'rows' => [position])
+      end
+
+      it 'does not expand an association of that row' do
+        data = call(resource: 'widget', expand: %w[gadgets])
+
+        expect(row(data, refused)['gadgets']).to be_nil
+        expect(row(data, shown)['gadgets']).to include('count' => 1, 'items' => [include('label')])
+        expect(data['meta']['not_authorized']).to include('attributes' => %w[gadgets])
+      end
+
+      it 'keeps the count of an association the collection lists' do
+        stub_const('WidgetDashboard::COLLECTION_ATTRIBUTES', %i[id name gadgets])
+
+        expect(row(call(resource: 'widget', expand: %w[gadgets]), refused)['gadgets']).to eq('count' => 1)
+      end
+
+      it 'does not ask the adapter about each row for the attributes of the collection and the id' do
+        stub_const('WidgetDashboard::COLLECTION_ATTRIBUTES', %i[name status])
+
+        expect(call(resource: 'widget')['meta']).not_to have_key('not_authorized')
+        expect(row(call(resource: 'widget', fields: %w[id name]), refused)).to include('name' => 'refused')
+        expect(adapter.asked).to be_nil
+      end
+
+      it 'says nothing when the admin may show every row' do
+        refused.update!(name: 'also shown')
+
+        expect(call(resource: 'widget', fields: %w[slug])['meta']).not_to have_key('not_authorized')
       end
     end
   end
