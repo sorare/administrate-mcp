@@ -15,6 +15,10 @@ minor release may change behaviour a host depends on; the entry says so when it 
   asked the authorization adapter about the resource. A host that sets `default_required_roles` and
   lets its policies decide who reads what clears the roles of each of these tools with an empty `requires_roles`:
   see [Authorization adapters](docs/configuration.md#authorization-adapters).
+- **Behaviour change:** `admin_resource_list` now needs `show?` on a record to answer, through `fields` or `expand`, an
+  attribute the index page does not list. A row it denies stays in the answer with `null` for these
+  attributes, and `meta.not_authorized` says which attributes and rows. The `id` and `COLLECTION_ATTRIBUTES` still
+  need `index?` alone.
 
 ## [0.13.0] - 2026-12-21
 

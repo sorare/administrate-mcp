@@ -256,5 +256,67 @@ RSpec.describe Administrate::MCP::Tools::AdminResourceList do
         expect(result.content.first[:text]).to include('Unknown expandable associations: name')
       end
     end
+
+    describe 'attributes outside the collection of a record the admin may not show' do
+      let(:refused) { create(:widget, name: 'refused', slug: 'refused-slug') }
+      let(:shown) { create(:widget, name: 'shown', slug: 'shown-slug') }
+      let(:adapter) do
+        Class.new(Administrate::MCP::Authorization::Base) do
+          attr_reader :asked
+
+          def authorized?(_admin, target, action)
+            return true unless action == :show? && target.is_a?(Widget)
+
+            (@asked ||= []) << target.id
+            target.name != 'refused'
+          end
+        end.new
+      end
+
+      before do
+        create(:gadget, widget: refused)
+        create(:gadget, widget: shown)
+        Administrate::MCP.config.authorization = adapter
+      end
+
+      def row(data, record) = data['columns'].zip(data['rows'].find { |values| values.include?(record.id) }).to_h
+
+      it 'leaves them out of that row alone, and says so' do
+        data = call(resource: 'widget', fields: %w[id name slug], sort: 'name')
+        position = data['rows'].index { |values| values.include?(refused.id) }
+
+        expect(row(data, refused)).to include('name' => 'refused', 'slug' => nil)
+        expect(row(data, shown)).to include('slug' => 'shown-slug')
+        expect(data['meta']['not_authorized']).to include('attributes' => %w[slug], 'rows' => [position])
+      end
+
+      it 'does not expand an association of that row' do
+        data = call(resource: 'widget', expand: %w[gadgets])
+
+        expect(row(data, refused)['gadgets']).to be_nil
+        expect(row(data, shown)['gadgets']).to include('count' => 1, 'items' => [include('label')])
+        expect(data['meta']['not_authorized']).to include('attributes' => %w[gadgets])
+      end
+
+      it 'keeps the count of an association the collection lists' do
+        stub_const('WidgetDashboard::COLLECTION_ATTRIBUTES', %i[id name gadgets])
+
+        expect(row(call(resource: 'widget', expand: %w[gadgets]), refused)['gadgets']).to eq('count' => 1)
+      end
+
+      it 'does not ask the adapter about each row for the attributes of the collection and the id' do
+        stub_const('WidgetDashboard::COLLECTION_ATTRIBUTES', %i[name status])
+
+        expect(call(resource: 'widget')['meta']).not_to have_key('not_authorized')
+        expect(row(call(resource: 'widget', fields: %w[id name]), refused)).to include('name' => 'refused')
+        expect(adapter.asked).to be_nil
+      end
+
+      it 'says nothing when the admin may show every row' do
+        refused.update!(name: 'also shown')
+
+        expect(call(resource: 'widget', fields: %w[slug])['meta']).not_to have_key('not_authorized')
+      end
+    end
   end
 end

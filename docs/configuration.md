@@ -237,6 +237,11 @@ refusal whether or not the record exists. A `show?` that needs a record to answe
 is looked up in the policy's `Scope` (`resolve`, as Administrate's `scoped_resource`), within the
 dashboard's `MCP_BASE_SCOPE`; a policy without a `Scope` leaves the relation as it is.
 
+`admin_resource_list` needs `index?` alone for the `id` and the attributes the index page lists
+(`COLLECTION_ATTRIBUTES`). When `fields` or `expand` asks for more, `show?` is checked on each row: a row it denies stays, with
+`null` for these attributes and only the count of an association the index page lists, and `meta.not_authorized` names the
+attributes and the positions of these rows.
+
 Associated records follow the same rules. A has-many is counted and expanded within the associated
 resource's scope, and expanding one needs `index?` on its model, or the answer carries `count` and
 an `error` instead of `items`. A belongs-to or polymorphic value shows the associated record's
