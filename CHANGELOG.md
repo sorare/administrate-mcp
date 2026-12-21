@@ -74,6 +74,10 @@ minor release may change behaviour a host depends on; the entry says so when it 
   single-table inheritance subclass and has a dashboard for the parent class.
 - `admin_resource_write` also refuses to create a record of such a class, or to turn a record into one, when the
   form of the parent class sets the inheritance column. Changing the type to a class that is not rejected still works.
+- The request `admin_resource_write` and routed actions hand an admin controller carries the log filters of the host,
+  `config.filter_parameters` and `config.filter_redirect`. Rails logged the form of these requests without them.
+  Consider clearing logs that hold values you filter. A host that sets `action_dispatch.parameter_filter` in
+  `config.actions.sign_in` keeps its own.
 - `ApiKeysAdmin` checks `mcp_write_access_allowed?` when an update gives an existing key write access, as it does
   when a key is created. An admin it does not allow gets the form back with an error. This matters to a host that
   routes `update` for its API key console; the routes in the documentation leave it out.
