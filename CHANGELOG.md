@@ -55,6 +55,10 @@ minor release may change behaviour a host depends on; the entry says so when it 
 - `attributes_schema` writes the `definitions` or `$defs` several registered field schemas share
   once, at its root, and turns a kept enum's JSON Editor `options.enum_titles` into a `oneOf` of
   `const` and `title`.
+- The catalog of `admin_resource_list_resources` (no `resource`) gives the first sentence of each
+  `MCP_DESCRIPTION`, at most 160 characters; asking for one resource still gives all of it. The
+  catalog is read at the start of most sessions, and full descriptions made it grow with every
+  resource.
 
 ### Fixed
 

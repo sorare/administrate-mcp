@@ -24,7 +24,10 @@ dashboard itself, never inherited, so
 a constant of the same name defined at the top level of your application, or on a shared dashboard
 base class, is not applied to every resource. A subclass that wants one declares it.
 
-- `MCP_DESCRIPTION` tells the client what the resource is.
+- `MCP_DESCRIPTION` tells the client what the resource is. The catalog
+  (`admin_resource_list_resources` without a resource) gives its first sentence, at most 160
+  characters; the detail of one resource gives all of it. Put what a caller needs to pick the
+  resource in that first sentence.
 - `MCP_SKIPPED_ATTRIBUTES = %i[email]` keeps attributes visible in the admin UI but out of MCP
   reads, listings and field selection.
 - `MCP_EXPOSED = false` leaves the dashboard out of the MCP registry entirely.

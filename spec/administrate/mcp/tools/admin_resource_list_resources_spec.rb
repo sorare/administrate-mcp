@@ -17,6 +17,24 @@ RSpec.describe Administrate::MCP::Tools::AdminResourceListResources do
         expect(catalog.find { |r| r['name'] == 'widget' }['description']).to eq(WidgetDashboard::MCP_DESCRIPTION)
       end
 
+      it 'gives the first sentence of a long description, and the whole of it with the resource' do
+        long = "Widgets of the shop. #{'They have many details. ' * 20}".strip
+        allow(Administrate::MCP::DashboardRegistry.find('widget')).to receive(:description).and_return(long)
+
+        expect(call.find { |r| r['name'] == 'widget' }['description']).to eq('Widgets of the shop.')
+        expect(call(resource: 'widget')['description']).to eq(long)
+      end
+
+      it 'cuts a long first sentence' do
+        long = "Widgets #{'and more widgets ' * 30}".strip
+        allow(Administrate::MCP::DashboardRegistry.find('widget')).to receive(:description).and_return(long)
+
+        description = call.find { |r| r['name'] == 'widget' }['description']
+
+        expect(description.size).to be <= described_class::CATALOG_DESCRIPTION_LENGTH
+        expect(description).to end_with('…')
+      end
+
       it 'omits a resource the authorization adapter refuses' do
         Administrate::MCP.config.authorization = Class.new(Administrate::MCP::Authorization::Base) do
           def authorized?(_admin, model_class, _action) = model_class != Widget

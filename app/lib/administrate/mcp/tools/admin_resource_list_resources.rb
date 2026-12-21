@@ -4,11 +4,14 @@ module Administrate
   module MCP
     module Tools
       # Lists available admin resources. Without a resource param, returns a lightweight catalog
-      # (name + description). With a resource param, returns full detail (fields + filters).
+      # (name + first sentence of the description). With a resource param, returns full detail (fields + filters).
       class AdminResourceListResources < AdminDashboardTool
+        CATALOG_DESCRIPTION_LENGTH = 160
+
         tool_name 'admin_resource_list_resources'
         description 'Discover available admin resources. ' \
-                    'Without a resource param: returns the resource names you can read (lightweight catalog). ' \
+                    'Without a resource param: returns the resource names you can read, with the first sentence of ' \
+                    'their description (lightweight catalog). ' \
                     'With a resource param: returns fields and filters for that resource.'
         annotations read_only_hint: true, destructive_hint: false, open_world_hint: true
 
@@ -38,11 +41,16 @@ module Administrate
               next unless authorized?(admin, entry.model_class, :index?)
 
               result = { name: }
-              result[:description] = entry.description if entry.description.present?
+              result[:description] = catalog_description(entry.description) if entry.description.present?
               result
             end
 
           json_response(resources)
+        end
+
+        def self.catalog_description(description)
+          first_sentence = description.to_s.squish[/\A.*?[.!?](?=\s|\z)/] || description.to_s.squish
+          first_sentence.truncate(CATALOG_DESCRIPTION_LENGTH, separator: ' ', omission: '…')
         end
 
         def self.detail_response(admin, resource_name)
