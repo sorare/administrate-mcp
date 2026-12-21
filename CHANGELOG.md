@@ -25,6 +25,10 @@ minor release may change behaviour a host depends on; the entry says so when it 
 - **Behaviour change:** `expand` follows the dashboard of the associated model. One left out of the MCP, with
   `MCP_EXPOSED = false` or because it is outside `config.dashboard_paths`, answers `count` and an `error` instead of
   `items`, and `MCP_BASE_SCOPE` applies to the records it counts and expands. A model without a dashboard expands as before.
+- **Behaviour change:** `admin_resource_list` refuses a `sort` on an attribute whose field class is in
+  `config.skipped_field_classes`, on an encrypted attribute and on a `jsonb` column. It also refuses, and
+  `admin_resource_list_resources` no longer lists, the foreign key filter of an association the dashboard hides, unless
+  `COLLECTION_FILTERS` declares it.
 
 ### Fixed
 

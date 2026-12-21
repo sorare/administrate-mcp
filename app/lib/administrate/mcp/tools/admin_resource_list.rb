@@ -6,7 +6,7 @@ module Administrate
       # Lists/searches admin resources using Administrate dashboard definitions and search.
       class AdminResourceList < AdminDashboardTool
         MAX_PER_PAGE = 25
-        UNSORTABLE_TYPES = %i[json xml].freeze
+        UNSORTABLE_TYPES = %i[json jsonb xml].freeze
         TOGGLE_FILTER_ERROR = '%<name>s takes no value: give true to apply it, or leave it out'
         MAX_EXPAND = 2
         REFUSED_ATTRIBUTES_MESSAGE = 'You are not authorized to show the records at these positions in rows, counted ' \
@@ -234,11 +234,12 @@ module Administrate
 
         def self.sortable_attributes(scope, dashboard)
           names = sortable_columns(scope.klass) | selected_names(scope)
-          FieldSerializer.exposed_attributes(dashboard).select { |name| names.include?(name.to_s) }
+          FieldSerializer.resolve_columns(dashboard, nil).select { |name| names.include?(name.to_s) }
         end
 
         def self.sortable_columns(model_class)
           columns = model_class.columns.reject { |column| UNSORTABLE_TYPES.include?(column.type) }.map(&:name)
+          columns -= model_class.encrypted_attributes.to_a.map(&:to_s)
           columns + model_class.attribute_aliases.select { |_, name| columns.include?(name) }.keys
         end
 

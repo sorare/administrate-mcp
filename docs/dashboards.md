@@ -29,7 +29,8 @@ base class, is not applied to every resource. A subclass that wants one declares
   characters; the detail of one resource gives all of it. Put what a caller needs to pick the
   resource in that first sentence.
 - `MCP_SKIPPED_ATTRIBUTES = %i[email]` keeps attributes visible in the admin UI but out of MCP
-  reads, listings and field selection.
+  reads, listings, field selection, search and sorting. Naming an association also removes its
+  foreign key filter; declare the filter in `COLLECTION_FILTERS` to keep it.
 - `MCP_EXPOSED = false` leaves the dashboard out of the MCP registry entirely, and other resources do
   not expand an association to its model.
 - Namespaced models work through the dashboard's own `self.model`, as in Administrate.

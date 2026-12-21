@@ -194,6 +194,36 @@ RSpec.describe Administrate::MCP::Tools::AdminResourceList do
         expect(call(resource: 'widget', filters: { 'admin_id' => widget.admin_id })['meta']['total_count']).to eq(1)
       end
 
+      it 'rejects the foreign key filter of an association MCP_SKIPPED_ATTRIBUTES hides' do
+        stub_const('ArticleDashboard::MCP_SKIPPED_ATTRIBUTES', %i[author subject])
+
+        %w[author_id subject_id subject_type].each do |name|
+          result = described_class.call(server_context:, resource: 'article', filters: { name => admin.id })
+
+          expect(result.content.first[:text]).to include("Unknown filters: #{name}").and include('featured_widget_slug')
+        end
+      end
+
+      it 'rejects a foreign key filter MCP_SKIPPED_ATTRIBUTES hides by its column' do
+        stub_const('ArticleDashboard::MCP_SKIPPED_ATTRIBUTES', %i[author_id])
+
+        result = described_class.call(server_context:, resource: 'article', filters: { 'author_id' => admin.id })
+
+        expect(result.content.first[:text]).to include('Unknown filters: author_id')
+      end
+
+      it 'applies a filter the dashboard declares on the foreign key of an association it hides' do
+        stub_const('ArticleDashboard::MCP_SKIPPED_ATTRIBUTES', %i[author])
+        stub_const('ArticleDashboard::COLLECTION_FILTERS',
+                   { 'author_id' => ->(scope, value) { scope.where(author_id: value) } })
+        create(:article)
+        create(:article, author: admin)
+
+        data = call(resource: 'article', filters: { 'author_id' => admin.id })
+
+        expect(data['meta']['total_count']).to eq(1)
+      end
+
       it 'rejects an unknown filter' do
         result = described_class.call(server_context:, resource: 'widget', filters: { 'nope' => 1 })
 
@@ -245,6 +275,26 @@ RSpec.describe Administrate::MCP::Tools::AdminResourceList do
         result = described_class.call(server_context:, resource: 'widget', sort: 'slug')
 
         expect(result.content.first[:text]).to include('Unknown sort fields: slug')
+      end
+
+      it 'rejects a sort on an attribute whose field class the MCP never reads' do
+        result = described_class.call(server_context:, resource: 'widget', sort: 'secret')
+
+        expect(result.content.first[:text]).to include('Unknown sort fields: secret')
+      end
+
+      it 'rejects a sort on an encrypted attribute' do
+        allow(Widget).to receive(:encrypted_attributes).and_return(Set[:slug])
+
+        result = described_class.call(server_context:, resource: 'widget', sort: 'slug')
+
+        expect(result.content.first[:text]).to include('Unknown sort fields: slug')
+      end
+
+      it 'rejects a sort on a jsonb column' do
+        result = described_class.call(server_context:, resource: 'article', sort: 'metadata')
+
+        expect(result.content.first[:text]).to include('Unknown sort fields: metadata')
       end
 
       it 'rejects an unknown sort field' do
