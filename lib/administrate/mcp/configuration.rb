@@ -133,7 +133,6 @@ module Administrate
         @field_serializers = FIELD_SERIALIZERS.dup
       end
 
-      # The migrations give the admin column the type of the primary key it points at.
       def admin_foreign_key_type
         return @admin_foreign_key_type if @admin_foreign_key_type
 
