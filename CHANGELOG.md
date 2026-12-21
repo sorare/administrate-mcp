@@ -19,6 +19,9 @@ minor release may change behaviour a host depends on; the entry says so when it 
   attribute the index page does not list. A row it denies stays in the answer with `null` for these
   attributes, and `meta.not_authorized` says which attributes and rows. The `id` and `COLLECTION_ATTRIBUTES` still
   need `index?` alone.
+- The `query` of `admin_resource_list` no longer searches an attribute whose field class is in
+  `config.skipped_field_classes`, nor a field of an associated record that the dashboard of that record hides, with
+  `MCP_SKIPPED_ATTRIBUTES` or by its field class.
 
 ## [0.13.0] - 2026-12-21
 

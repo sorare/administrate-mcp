@@ -54,6 +54,10 @@ RSpec.describe Administrate::MCP::Tools::AdminResourceList do
     it_behaves_like 'a tool reporting resource errors', verb: 'list'
 
     describe 'search' do
+      def total_counts(resource, queries)
+        queries.map { |query| call(resource:, query:)['meta']['total_count'] }
+      end
+
       it 'does not search an attribute the MCP never reads' do
         stub_const('WidgetDashboard::MCP_SKIPPED_ATTRIBUTES', %i[slug])
         Widget.first.update!(slug: 'zebra-4821')
@@ -67,6 +71,62 @@ RSpec.describe Administrate::MCP::Tools::AdminResourceList do
         stub_const('WidgetDashboard::MCP_SKIPPED_ATTRIBUTES', WidgetDashboard.new.search_attributes)
 
         expect(call(resource: 'widget', query: 'zebra-4821')['meta']['total_count']).to eq(0)
+      end
+
+      it 'does not search an attribute whose field class the MCP never reads' do
+        stub_const('SecretField', Class.new(Administrate::Field::String))
+        Administrate::MCP.config.skip_field('SecretField')
+        stub_const('WidgetDashboard::ATTRIBUTE_TYPES', WidgetDashboard::ATTRIBUTE_TYPES.merge(slug: SecretField))
+        Widget.first.update!(slug: 'zebra-4821')
+
+        expect(total_counts('widget', %w[zebra-4821 zebra-4* zebra-4])).to all(eq(0))
+        expect(total_counts('widget', [Widget.first.name])).to eq([1])
+      end
+
+      it 'searches the attributes the dashboard chooses, without those the MCP never reads' do
+        stub_const('WidgetDashboard::MCP_SKIPPED_ATTRIBUTES', %i[slug])
+        WidgetDashboard.define_method(:search_attributes) { %i[slug name] }
+        widget = create(:widget, name: 'giraffe', slug: 'zebra-4821')
+
+        expect(total_counts('widget', ['giraffe', 'zebra-4821', widget.id])).to eq([1, 0, 0])
+      ensure
+        WidgetDashboard.remove_method(:search_attributes)
+      end
+
+      context 'with an association the dashboard searches' do
+        before do
+          stub_const('GadgetDashboard::ATTRIBUTE_TYPES', GadgetDashboard::ATTRIBUTE_TYPES.merge(
+                                                           widget: Administrate::Field::BelongsTo.with_options(
+                                                             searchable: true, searchable_fields: %w[name slug]
+                                                           )
+                                                         ))
+          create(:gadget, label: 'collar', widget: create(:widget, name: 'giraffe', slug: 'zebra-4821'))
+        end
+
+        it 'searches the fields of the associated record' do
+          expect(total_counts('gadget', %w[giraffe zebra-4821 collar])).to all(eq(1))
+        end
+
+        it 'does not search a field the associated dashboard hides by name' do
+          stub_const('WidgetDashboard::MCP_SKIPPED_ATTRIBUTES', %i[slug])
+
+          expect(total_counts('gadget', %w[giraffe collar])).to all(eq(1))
+          expect(total_counts('gadget', %w[zebra-4821 zebra-4* zebra-4])).to all(eq(0))
+        end
+
+        it 'does not search a field the associated dashboard hides by field class' do
+          stub_const('WidgetDashboard::ATTRIBUTE_TYPES',
+                     WidgetDashboard::ATTRIBUTE_TYPES.merge(slug: Administrate::Field::Password))
+
+          expect(total_counts('gadget', %w[giraffe collar])).to all(eq(1))
+          expect(total_counts('gadget', %w[zebra-4821 zebra-4* zebra-4])).to all(eq(0))
+        end
+
+        it 'still searches the other attributes when the associated dashboard hides every field' do
+          stub_const('WidgetDashboard::MCP_SKIPPED_ATTRIBUTES', %i[name slug])
+
+          expect(total_counts('gadget', %w[collar colla giraffe])).to eq([1, 1, 0])
+        end
       end
 
       it 'matches an exact slug' do

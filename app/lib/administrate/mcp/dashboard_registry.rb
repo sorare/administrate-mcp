@@ -79,9 +79,20 @@ module Administrate
           class_name.delete_suffix('Dashboard').safe_constantize
         end
 
+        def dashboard_class_for(model_class)
+          registry[model_class.name.underscore]&.dashboard_class || "#{model_class.name}Dashboard".safe_constantize
+        end
+
         def skipped_attributes(dashboard)
           dashboard_class = dashboard.is_a?(Class) ? dashboard : dashboard.class
           Array(dashboard_constant(dashboard_class, :MCP_SKIPPED_ATTRIBUTES)).map(&:to_sym)
+        end
+
+        def hidden_attributes(dashboard)
+          skipped_fields = dashboard.attribute_types.select do |_, field_spec|
+            FieldSerializer.skip_field?(FieldSerializer.resolve_field_class(field_spec))
+          end
+          skipped_attributes(dashboard) | skipped_fields.keys
         end
 
         private

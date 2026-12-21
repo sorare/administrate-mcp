@@ -121,6 +121,11 @@ When the exact search finds nothing, the tool falls back to Administrate's own s
 rows that contain the term. `meta.match` says which one answered: `exact` or `fuzzy`. A fuzzy page
 can hold a record the caller did not mean, so the tool description asks to confirm it first.
 
+Both search the attributes the dashboard's `search_attributes` returns, without those the MCP never
+reads: the `MCP_SKIPPED_ATTRIBUTES` and the fields of a class in `skipped_field_classes`. The
+`searchable_fields` of an association follow the same rule, read from the dashboard of the
+associated model.
+
 Search is implemented by `FastSearch`, a subclass of `Administrate::Search` that calls methods that
 class treats as internal (`search_attributes`, `searchable_fields`, `query_table_name`,
 `column_to_query`). That is why the gemspec pins `administrate` below 2.0.
