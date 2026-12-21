@@ -19,6 +19,7 @@ class ArticleDashboard < Administrate::BaseDashboard
     passcode: Field::Password,
     widgets: Field::HasMany,
     subtitle: TranslationsField,
+    cover: PictureField,
     created_at: Field::DateTime,
     updated_at: Field::DateTime
   }.freeze
@@ -26,5 +27,5 @@ class ArticleDashboard < Administrate::BaseDashboard
   COLLECTION_ATTRIBUTES = %i[id title status].freeze
   SHOW_PAGE_ATTRIBUTES = %i[id title body status metadata published_at author subject].freeze
   FORM_ATTRIBUTES = %i[title body status metadata published_at author subject internal_note passcode
-                       widgets subtitle].freeze
+                       widgets subtitle cover].freeze
 end

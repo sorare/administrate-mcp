@@ -4,8 +4,9 @@ module Administrate
   module MCP
     module Uploads
       # How an `mcp_action` with `run` declares uploads: which attachment attributes take an
-      # `<attribute>_upload_id`, the schema of those params, and turning them into attachment
-      # values before the action's `run` block runs.
+      # `<attribute>_upload_id`, the checks before `uploads_prepare` hands out uploads for one, the
+      # schema of those params, and turning them into attachment values before the action's `run`
+      # block runs.
       module Declarations
         RULE_KEYS = %i[content_types max_size].freeze
 
@@ -36,6 +37,16 @@ module Administrate
 
             raise ConfigurationError, "#{dashboard_class.name} #{action_name}: uploads: names #{unknown.join(', ')}, " \
                                       'which are not attachment attributes'
+          end
+
+          def prepare!(admin, resource, name, attribute)
+            definition = Actions.find!(Actions.entry!(resource), name)
+            unless definition.uploads.key?(attribute) && definition.allowed_for(admin, nil)
+              raise InvalidArgumentError, "No action #{name} of #{resource} that accepts an upload for #{attribute} " \
+                                          'is available to you'
+            end
+
+            [definition.key, Uploads.rules_for(definition, attribute)]
           end
 
           def param_schemas(definition)

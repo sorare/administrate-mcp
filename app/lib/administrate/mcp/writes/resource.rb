@@ -59,6 +59,16 @@ module Administrate
             raise(InvalidArgumentError, format(NOT_ROUTED_ERROR, action:, name:))
         end
 
+        def authorize!(admin, action, record = nil)
+          target = record || model_class.new
+          predicate = :"#{action}?"
+          authorization = Administrate::MCP.config.authorization
+          return unless authorization.defines?(admin, target, predicate)
+          return if authorization.authorized?(admin, target, predicate)
+
+          raise ResourceForbiddenError, "Your admin roles do not let you #{action} this #{name}"
+        end
+
         def find_record!(id, admin:)
           scope = Administrate::MCP.config.authorization.scope(admin, entry.scope)
           scope.find_by(id:) || raise(InvalidArgumentError, format(NOT_FOUND_ERROR, resource: name, id:))

@@ -60,9 +60,9 @@ about your application; everything host-specific goes through `Administrate::MCP
   each change, then the write with the preview's single-use token. See
   [Creating and updating records](#creating-and-updating-records).
 - Presigned uploads for Shrine attachments, opt-in: `uploads_prepare` hands out presigned `POST`
-  URLs for one action and attribute, and an action declared with `uploads:` takes an
-  `<attribute>_upload_id` for each attachment attribute. The file's owner, target, expiry, real size
-  and real content type are checked on a copy the client cannot overwrite before the action runs.
+  URLs for one action or write and one attribute, and an action declared with `uploads:`, or
+  `admin_resource_write` for an attachment its form sets, takes an `<attribute>_upload_id`. The file's owner, target, expiry, real size
+  and real content type are checked on a copy the client cannot overwrite before the action or write runs.
   See [Presigned uploads](docs/uploads.md).
 - Tool views, opt-in: MCP Apps clients render list and show results as a browsable table and
   record page, actions as their preview and outcome, and Sidekiq results as a panel, and a host can
@@ -582,8 +582,9 @@ route.
 
 ## Presigned uploads
 
-How a client uploads a file to a presigned URL and sets it on an attachment through an action, the
-checks on the uploaded file, and the storage it goes to: [docs/uploads.md](docs/uploads.md).
+How a client uploads a file to a presigned URL and sets it on an attachment through an action or
+`admin_resource_write`, the checks on the uploaded file, and the storage it goes to:
+[docs/uploads.md](docs/uploads.md).
 
 ## Tool views
 

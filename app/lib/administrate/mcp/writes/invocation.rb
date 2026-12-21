@@ -11,7 +11,8 @@ module Administrate
       # policy, its validations and its controller. Only the columns behind the dashboard's attributes are
       # shown, and an association set through the form (such as `tag_ids`) is shown as the ids before and
       # after. An attribute the MCP never reads (MCP_SKIPPED_ATTRIBUTES, a skipped field class, an
-      # encrypted attribute) is shown as FILTERED.
+      # encrypted attribute) is shown as FILTERED. An attachment set from an upload (Attachments) is shown
+      # by the name, size and type of its file.
       class Invocation
         NO_ATTRIBUTES_ERROR = 'Give the attributes to write: attributes_schema lists those the admin form sets'
         NO_CHANGE_ERROR = 'These attributes change nothing on the record'
@@ -59,6 +60,9 @@ module Administrate
 
         def call
           return invalid([NO_ATTRIBUTES_ERROR]) if @attributes.empty?
+
+          errors = attachments.errors
+          return invalid(errors) if errors.any?
 
           @preview_token ? write : preview
         end
@@ -113,7 +117,7 @@ module Administrate
         end
 
         def requested_columns
-          @attributes.keys.flat_map { |name| [name, *@resource.columns_of(name)] }.uniq
+          @attributes.keys.flat_map { |name| [name, *@resource.columns_of(name)] }.uniq + attachments.given
         end
 
         def form_attribute_names
@@ -134,6 +138,7 @@ module Administrate
         end
 
         def write
+          attachments.form_attributes
           error = PreviewToken.claim_error(@preview_token, **token_scope, fingerprint:)
           return Result.new(error:) if error
 
@@ -206,6 +211,7 @@ module Administrate
 
         def association_values(record)
           association_names.index_with { |name| Array.wrap(record.public_send(name)).map(&:to_s).sort }
+                           .merge(attachments.values(record))
         end
 
         def association_changes(outcome)
@@ -216,7 +222,12 @@ module Administrate
         end
 
         def submission
-          FormSubmission.new(resource: @resource, admin: @admin, attributes: @attributes, record: @record)
+          FormSubmission.new(resource: @resource, admin: @admin, attributes: attachments.form_attributes,
+                             record: @record)
+        end
+
+        def attachments
+          @attachments ||= Attachments.new(resource: @resource, admin: @admin, attributes: @attributes, record: @record)
         end
 
         def token_scope
@@ -228,25 +239,7 @@ module Administrate
         end
 
         def invalid(errors, record = nil)
-          schema_record = record || @record || @resource.model_class.new
-          return invalid_data(errors, FormSchema.for(@resource.dashboard, schema_record)) if @attributes.empty?
-
-          names = FormSchema.attribute_names(@resource.dashboard, schema_record)
-          schema = FormSchema.for(@resource.dashboard, schema_record, @attributes,
-                                  only: names_in_error(record, names))
-          invalid_data(errors, schema, attributes: names, instruction: PARTIAL_SCHEMA_INSTRUCTION)
-        end
-
-        def invalid_data(errors, schema, **details)
-          Result.new(error: errors.join("\n"),
-                     data: { status: 'invalid', errors:, **details, attributes_schema: schema })
-        end
-
-        def names_in_error(record, names)
-          in_error = Array(record&.errors&.attribute_names).flat_map do |attribute|
-            [attribute.to_s, "#{attribute}_id", "#{attribute.to_s.singularize}_ids"]
-          end
-          (in_error & names).presence || (@attributes.keys & names)
+          Refusal.new(resource: @resource, attributes: @attributes, attachments:).result(errors, record || @record)
         end
 
         def changes(changes)
@@ -265,7 +258,7 @@ module Administrate
         end
 
         def shown_names
-          @shown_names ||= @resource.shown_columns - TIMESTAMPS + association_names
+          @shown_names ||= @resource.shown_columns - TIMESTAMPS + association_names + attachments.given
         end
 
         def hidden?(name)

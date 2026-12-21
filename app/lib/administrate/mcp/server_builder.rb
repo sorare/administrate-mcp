@@ -104,9 +104,14 @@ module Administrate
         private
 
         def action_tools(server_context)
-          return [] unless (server_context[:scopes] || []).map(&:to_sym).include?(:write) && Actions.any?
+          return [] unless (server_context[:scopes] || []).map(&:to_sym).include?(:write)
 
-          [ACTION_TOOL, (UPLOADS_PREPARE_TOOL if Actions.uploads?(server_context[:admin]))].compact
+          [(ACTION_TOOL if Actions.any?), (UPLOADS_PREPARE_TOOL if uploads_tool?(server_context[:admin]))].compact
+        end
+
+        def uploads_tool?(admin)
+          Administrate::MCP.config.uploads.enabled &&
+            (Actions.uploads?(admin) || Uploads::WriteTargets.any?(admin))
         end
 
         def write_tool?(server_context)

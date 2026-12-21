@@ -3,7 +3,8 @@
 [Back to README](../README.md)
 
 A client such as Claude Code can upload a file and set it on an attachment attribute through an
-action, without the file passing through the MCP server:
+action or through `admin_resource_write` ([below](#through-admin_resource_write)), without the file
+passing through the MCP server:
 
 1. The client calls `uploads_prepare` with the action's `resource` and `action`, the `attribute`
    and `files`,
@@ -53,6 +54,39 @@ Out of the box, uploads work with Shrine: `Administrate::Field::Shrine` is the o
 gets no upload param until its field is registered as `:attachment` and `config.uploads.storage` is
 set to a storage for it.
 
+## Through admin_resource_write
+
+`admin_resource_write` takes an upload for every attachment attribute its admin form sets (a field
+serialized as `:attachment`, as above), with nothing to declare:
+
+1. The client calls `uploads_prepare` with the `resource`, `write: "create"` or `write: "update"`
+   instead of `action`, the `attribute` and `files`.
+2. It uploads each file as above.
+3. It previews, then writes, with `<attribute>_upload_id` in `attributes`:
+   `{ "resource": "article", "attributes": { "title": "Launch", "cover_upload_id": "..." } }`.
+
+The engine resolves the upload with the checks below, then posts the checked file to the controller
+under the attribute's own name, as the form posts it: with Shrine, the JSON data of the cached file,
+which `<attribute>=` attaches. The preview shows the file by `filename`, `size` and `mime_type`, in
+`read_back` for a create and in `changes` (before and after) for an update, never its content. The
+preview token covers the upload ids, so a write with another upload needs a new preview. The preview
+already checks the upload and records the checked copy, so the write reuses it.
+
+The upload is prepared for one write of one resource: an upload prepared for a create is refused by
+an update, and the reverse. Uploads use the defaults of `allowed_content_types` and `max_size`.
+
+`uploads_prepare` with `write` checks what any write of the resource checks: `config.writes.enabled`,
+a resource that is not rejected or excluded from the environment and whose controller routes the
+write, the roles `admin_resource_write` requires, and the authorization adapter's `create?` or
+`update?` against a new instance. The attribute must be an attachment the new form (`create`) or the
+edit form (`update`) sets.
+
+While uploads are enabled, `attributes` and `attributes_schema` of a refused write name an attachment
+by `<attribute>_upload_id`; while they are disabled, they leave it out. An attachment attribute given
+a value of its own, such as the JSON data of a cached file, is refused: that would skip the checks.
+An `<attribute>_upload_id` for an attribute that is not an attachment the form sets is refused too,
+unless the form posts an attribute of that very name.
+
 ## Enabling
 
 ```ruby
@@ -63,7 +97,8 @@ end
 
 Uploads need the `administrate_mcp_upload_batches` table, created by the engine's migrations
 (`bin/rails administrate_mcp:install:migrations`). While `enabled` is `false`, the default,
-`uploads_prepare` is not published, actions publish no upload param, and the table is never used.
+`uploads_prepare` is not published, actions publish no upload param, `admin_resource_write` takes
+none, and the table is never used.
 
 | Setting                 | Default                     | Meaning                                                              |
 | ----------------------- | --------------------------- | -------------------------------------------------------------------- |
@@ -81,7 +116,8 @@ the bucket with that type, so such a file is stored cross-site scripting for any
 ## Checks
 
 `uploads_prepare` requires the OAuth `write` scope and the `default_required_roles`, and is only
-published to a caller who can use an action that accepts uploads. It refuses the call unless the
+published to a caller who can use an action that accepts uploads, or write a resource whose form sets
+an attachment. It takes either `action` or `write`. For an action, it refuses the call unless the
 named action exists, accepts an upload for the named attribute, and is available to the caller: the
 caller holds the `write` scope and the action's predicate passes, the same check that decides whether
 the action is listed as allowed. It also refuses a file whose extension
@@ -91,7 +127,7 @@ files, and records nothing in that case.
 Resolving an `upload_id` checks that:
 
 - it was handed out to the calling admin. Another admin's `upload_id` is answered as not found;
-- it was prepared for this action and attribute;
+- it was prepared for this action, or this write, and attribute;
 - its batch has not expired;
 - the file was uploaded;
 - the file's real size is at most the maximum. The default storage's presigned `POST` already makes
@@ -105,7 +141,8 @@ checked. A copy that fails a check is deleted. The checked copy is remembered: p
 upload. The storage is read outside any database transaction; only recording the checked copy
 locks the batch row, and if two calls race, the first recorded copy wins and the other is deleted.
 
-A failed check is a tool error and the action's `run` block does not run.
+A failed check is a tool error: the action's `run` block does not run, and a write neither previews
+nor writes.
 
 ## Clean-up
 
