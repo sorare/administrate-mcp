@@ -12,6 +12,9 @@ minor release may change behaviour a host depends on; the entry says so when it 
 
 - The fuzzy search of `admin_resource_list` no longer pads every value to 256 characters, which makes it several
   times faster. It still reads the first 256 characters of a column and finds the same records.
+- `admin_resource_list` compares a uuid column as a uuid when `query` is a complete one, so the index on the
+  column serves the search, and leaves the column out when no uuid can contain `query`. When no searchable
+  column is left, it answers no rows without a query. The records found stay the same.
 
 ## [0.13.0] - 2026-12-21
 

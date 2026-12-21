@@ -15,21 +15,20 @@ module Administrate
         exact_term.include?('%') ? 'LIKE' : '='
       end
 
-      def query_values
-        [exact_term] * search_attributes.sum { |attr| searchable_fields(attr).count }
-      end
-
       def exact_term
         term.downcase.tr('*', '%').presence || '%'
       end
 
       private
 
-      def field_template(table_name, field)
-        column_name = column_to_query(field)
-        return "LOWER(CAST(#{table_name}.#{column_name} AS TEXT)) #{operator} ?" unless primary?(field)
+      def pattern
+        exact_term
+      end
 
-        "CAST(#{table_name}.#{column_name} AS TEXT) #{operator} ?"
+      def text_comparison(column, field)
+        return "LOWER(CAST(#{column} AS TEXT)) #{operator} ?" unless primary?(field)
+
+        "CAST(#{column} AS TEXT) #{operator} ?"
       end
 
       def primary?(field)

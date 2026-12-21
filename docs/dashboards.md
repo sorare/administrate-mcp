@@ -113,9 +113,13 @@ end
 ## Search
 
 The `admin_resource_list` tool's `query` argument matches exactly by default, so searching for an id
-or a slug does not also match every row that merely contains it. `*` is the only wildcard. Every
-comparison casts the column to text first, so a search term matched against a uuid `id` column
-returns no rows instead of raising an error.
+or a slug does not also match every row that merely contains it. `*` is the only wildcard. The columns
+are compared as text, except a uuid column, such as an `id`:
+
+- a complete uuid is compared as a uuid, so the index on the column serves the search
+- a part of a uuid, such as `0a1b2c3d*`, is compared with the text of the column, which reads the whole table
+  unless an index covers that text
+- a term no uuid can contain leaves the column out, rather than raising an error
 
 When the exact search finds nothing, the tool falls back to Administrate's own search, which matches
 rows that contain the term. `meta.match` says which one answered: `exact` or `fuzzy`. A fuzzy page

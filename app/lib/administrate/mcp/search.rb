@@ -3,28 +3,62 @@
 module Administrate
   module MCP
     # Administrate's Search without the attributes the MCP never reads (MCP_SKIPPED_ATTRIBUTES), which a
-    # search would otherwise reveal piece by piece.
+    # search would otherwise reveal piece by piece. A uuid column is compared as a uuid when the term is a
+    # complete one, so its index serves the search, and left out when no uuid can contain the term.
     class Search < Administrate::Search
       SEARCHED_CHARACTERS = 256
+      COMPLETE_UUID = /\A\h{8}(?:-\h{4}){3}-\h{12}\z/
+      PARTIAL_UUID = /\A[\h%_\\-]*\z/
 
       def query_template
-        search_attributes.map { |attr| attribute_template(attr) }.join(' OR ')
+        comparisons.map(&:first).join(' OR ')
+      end
+
+      def query_values
+        comparisons.map(&:last)
       end
 
       private
 
-      def attribute_template(attr)
-        table_name = query_table_name(attr)
-        searchable_fields(attr).map { |field| field_template(table_name, field) }.join(' OR ')
+      def pattern
+        "%#{term.downcase}%"
       end
 
-      def field_template(table_name, field)
-        text = "SUBSTR(CAST(#{table_name}.#{column_to_query(field)} AS TEXT), 1, #{SEARCHED_CHARACTERS})"
-        "LOWER(RTRIM(#{text})) LIKE ?"
+      def comparisons
+        @comparisons ||= searched_columns.filter_map do |attr, field|
+          column = "#{query_table_name(attr)}.#{column_to_query(field)}"
+          uuid_column?(attr, field) ? uuid_comparison(column) : [text_comparison(column, field), pattern]
+        end
+      end
+
+      def searched_columns
+        search_attributes.flat_map { |attr| searchable_fields(attr).map { |field| [attr, field] } }
+      end
+
+      def uuid_column?(attr, field)
+        column = searched_model(attr).columns_hash[field.to_s]
+        column&.type == :uuid && !column.try(:array)
+      end
+
+      def searched_model(attr)
+        return @scoped_resource unless association_search?(attr)
+
+        attribute_types[attr].options[:class_name]&.constantize || @scoped_resource.reflect_on_association(attr).klass
+      end
+
+      def uuid_comparison(column)
+        uuid = pattern.delete('%')
+        return ["#{column} = ?", uuid] if uuid.match?(COMPLETE_UUID)
+
+        ["CAST(#{column} AS TEXT) LIKE ?", pattern] if pattern.include?('%') && pattern.match?(PARTIAL_UUID)
+      end
+
+      def text_comparison(column, _field)
+        "LOWER(RTRIM(SUBSTR(CAST(#{column} AS TEXT), 1, #{SEARCHED_CHARACTERS}))) LIKE ?"
       end
 
       def search_results(resources)
-        search_attributes.empty? && term.present? ? resources.none : super
+        comparisons.empty? && term.present? ? resources.none : super
       end
 
       def search_attributes
