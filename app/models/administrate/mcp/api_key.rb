@@ -8,6 +8,7 @@ module Administrate
 
       TOKEN_LENGTH = 40
       WRITE_SCOPE = 'write'
+      LAST_USED_PRECISION = 1.minute
 
       belongs_to_admin
 
@@ -38,13 +39,17 @@ module Administrate
           key = active.find_by(token_digest: digest_token(plaintext))
           return nil unless key
 
-          key.touch(:last_used_at) # rubocop:disable Rails/SkipsModelValidations
+          key.touch(:last_used_at) unless key.used_recently? # rubocop:disable Rails/SkipsModelValidations
           key
         end
       end
 
       def scopes
         write_access? ? [WRITE_SCOPE] : []
+      end
+
+      def used_recently?
+        last_used_at.present? && last_used_at.after?(LAST_USED_PRECISION.ago)
       end
 
       def revoke!

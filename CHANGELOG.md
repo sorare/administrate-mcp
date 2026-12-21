@@ -20,6 +20,9 @@ minor release may change behaviour a host depends on; the entry says so when it 
   only `fields` asks for in one query rather than one per row. It keeps loading the associations of the
   collection page when a requested field may read them: a method of the model or a custom field.
 - `admin_resource_show` loads the records of a batch in one query rather than one per id.
+- The `last_used_at` of an API key is written at most once a minute, rather than on every request.
+  Stored feedback names the key of the admin used last, so an admin who switches between two keys within a minute
+  may see the other one on it.
 - The fuzzy search of `admin_resource_list` no longer pads every value to 256 characters, which makes it several
   times faster. It still reads the first 256 characters of a column and finds the same records.
 - `admin_resource_list` compares a uuid column as a uuid when `query` is a complete one, so the index on the
