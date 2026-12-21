@@ -4,6 +4,7 @@ module Administrate
   module MCP
     # OAuth 2.1 service for MCP authentication: parameter validation and token exchange.
     # Implements RFC 9126 (PAR), RFC 7636 (PKCE), and RFC 6749 (OAuth 2.0) token exchange.
+    # An authorization code or a refresh token is exchanged once, even by requests that overlap.
     # See https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-12
     class OAuthService
       BASE64URL_CHALLENGE_PATTERN = /\A[A-Za-z0-9_-]{43,128}\z/
@@ -36,16 +37,14 @@ module Administrate
           return error_result('invalid_grant', 'PKCE verification failed')
         end
 
-        grant.revoke!
-        success_result(issue_access_token(grant.admin, grant.application, grant.scopes))
+        exchange(grant)
       end
 
       def exchange_refresh_token(refresh_token:)
         old_token = OAuthAccessToken.active.find_by_refresh_token(refresh_token)
         return error_result('invalid_grant') unless old_token && !old_token.expired?
 
-        old_token.revoke!
-        success_result(issue_access_token(old_token.admin, old_token.application, old_token.scopes))
+        exchange(old_token)
       end
 
       private
@@ -77,6 +76,17 @@ module Administrate
 
       def redirect_uri_mismatch?(grant, redirect_uri)
         redirect_uri.present? && grant.redirect_uri != redirect_uri
+      end
+
+      def exchange(credential)
+        unspent = credential.class.where(id: credential.id, revoked_at: nil)
+
+        credential.class.transaction do
+          spent_count = unspent.update_all(revoked_at: Time.current) # rubocop:disable Rails/SkipsModelValidations
+          next error_result('invalid_grant') unless spent_count == 1
+
+          success_result(issue_access_token(credential.admin, credential.application, credential.scopes))
+        end
       end
 
       def issue_access_token(admin, application, scopes)

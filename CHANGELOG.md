@@ -23,6 +23,9 @@ minor release may change behaviour a host depends on; the entry says so when it 
   protocol, along with the actions it declares, add `MCP_EXPOSED = true` to that subclass: an `MCP_DESCRIPTION`
   alone is not enough, and a subclass of it needs its own. A dashboard that inherits from
   `Administrate::BaseDashboard` and gives one of these models in `self.model` is not affected.
+- An authorization code or a refresh token is exchanged once, even when two requests for it overlap: the second
+  gets `invalid_grant`. A client that sends the same refresh token twice at the same time must keep the answer of
+  the request that succeeded. When the new token cannot be saved, the code or refresh token stays usable.
 
 ## [0.13.0] - 2026-12-21
 
