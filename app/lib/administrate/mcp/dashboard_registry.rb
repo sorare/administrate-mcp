@@ -21,12 +21,27 @@ module Administrate
           def within_base_scope(relation)
             return relation unless base_scope
 
-            kept_records = Arel::Table.new(KEPT_ALIAS)
+            kept = scope.unscope(:order, :limit, :offset)
             keys = Array(model_class.primary_key)
-            kept = scope.unscope(:order, :limit, :offset).reselect(*keys)
-            kept_keys = model_class.base_class.unscoped.from(kept, KEPT_ALIAS).select(keys.map { kept_records[_1] })
+            return report_missing_primary_key if keys.empty?
+
             key_columns = Arel::Nodes::Grouping.new(keys.map { |key| model_class.arel_table[key] })
-            relation.where(key_columns.in(kept_keys.arel))
+            relation.where(key_columns.in(keys_of(kept, keys).arel))
+          end
+
+          private
+
+          def report_missing_primary_key
+            message = "MCP_BASE_SCOPE of #{dashboard_class.name} needs a primary key on #{model_class.name}"
+            BaseTool.report_error(Administrate::MCP::Error.new(message))
+            nil
+          end
+
+          def keys_of(kept, keys)
+            kept_records = Arel::Table.new(KEPT_ALIAS)
+            model_class.base_class.unscoped
+                       .from(kept.reselect(*keys), KEPT_ALIAS)
+                       .select(keys.map { |key| kept_records[key] })
           end
         end
 
