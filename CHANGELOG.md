@@ -18,6 +18,9 @@ minor release may change behaviour a host depends on; the entry says so when it 
 - **Behaviour change:** `jwt` is no longer a dependency, as only `Administrate::MCP::CloudflareAccess` uses it. A
   host that uses that class adds `gem 'jwt', '>= 2.7'` to its Gemfile; without it, building the object raises
   a `LoadError` that says so.
+- **Behaviour change:** `admin_resource_show` always answers the `id` of a single record, which `admin_resource_write`
+  and `admin_resource_action` need, even when the show page of the dashboard leaves it out. It does not when
+  `fields` is given or `MCP_SKIPPED_ATTRIBUTES` names `id`.
 
 ### Fixed
 
@@ -26,6 +29,8 @@ minor release may change behaviour a host depends on; the entry says so when it 
   already exist are not changed: an affected application has to replace the column in a migration of its own.
   Newly copied migrations load the admin class, so set `admin_class_name` or `admin_foreign_key_type`
   before running them.
+- `sidekiq_retries` answered `failed_at` and `retried_at` thousands of years ahead with Sidekiq 8, which stores them in
+  milliseconds, and named the Active Job wrapper instead of the job.
 - `admin_resource_write` answered an internal error for a value an enum does not have. It now lists the options.
 
 ## [0.12.0] - 2026-12-21

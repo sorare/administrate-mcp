@@ -35,16 +35,23 @@ module Administrate
           {
             jid: entry.jid,
             queue: entry.queue,
-            class: entry['class'],
+            class: entry.display_class,
             error_class: entry['error_class'],
             error_message: entry['error_message']&.truncate(200),
             retry_count: entry['retry_count'],
-            failed_at: entry['failed_at'] && Time.at(entry['failed_at']).utc.iso8601,
-            retried_at: entry['retried_at'] && Time.at(entry['retried_at']).utc.iso8601,
+            failed_at: iso8601(entry['failed_at']),
+            retried_at: iso8601(entry['retried_at']),
             next_retry_at: Time.at(entry.score).utc.iso8601
           }
         end
         private_class_method :serialize_entry
+
+        def self.iso8601(timestamp)
+          return unless timestamp
+
+          Time.at(timestamp.is_a?(Integer) ? timestamp / 1000 : timestamp).utc.iso8601
+        end
+        private_class_method :iso8601
       end
     end
   end
