@@ -446,6 +446,12 @@ RSpec.describe Administrate::MCP::Tools::AdminResourceList do
           40.times { create(:widget, price: 5) }
         end
 
+        def index_price(**)
+          index =
+            ActiveRecord::ConnectionAdapters::IndexDefinition.new('widgets', 'by_price', false, %w[price status], **)
+          allow(Widget.connection_pool.schema_cache).to receive(:indexes).and_return([index])
+        end
+
         def orders_of(**)
           queries = []
           record = ->(*, payload) { queries << payload[:sql][/ORDER BY (.*?) LIMIT/, 1] }
@@ -460,12 +466,20 @@ RSpec.describe Administrate::MCP::Tools::AdminResourceList do
         end
 
         it 'keep the order of an index that serves the sort, or of the primary key itself' do
-          index = instance_double(ActiveRecord::ConnectionAdapters::IndexDefinition, columns: %w[price status])
-          allow(Widget.connection_pool.schema_cache).to receive(:indexes).and_return([index])
+          index_price(using: :btree)
 
           expect(orders_of(sort: 'price')).to eq(['"widgets"."price" DESC'])
           expect(orders_of(sort: 'status')).to eq(['"widgets"."status" DESC, "widgets"."id" DESC'])
           expect(orders_of(sort: 'id', sort_direction: 'asc')).to eq(['"widgets"."id" ASC'])
+        end
+
+        it 'come by primary key when the index cannot sort every row' do
+          [{ using: :gin }, { using: :btree, where: 'price > 0' },
+           { using: :btree, opclasses: { price: :text_pattern_ops } }].each do |options|
+            index_price(**options)
+
+            expect(orders_of(sort: 'price')).to eq(['"widgets"."price" DESC, "widgets"."id" DESC'])
+          end
         end
 
         it 'are not ordered by a primary key the MCP hides' do

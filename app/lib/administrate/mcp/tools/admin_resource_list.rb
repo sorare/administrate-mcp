@@ -239,7 +239,11 @@ module Administrate
 
         def self.indexed?(model_class, column)
           indexes = model_class.connection_pool.schema_cache.indexes(model_class.table_name)
-          indexes.any? { |index| Array(index.columns).first == column }
+          indexes.any? { |index| Array(index.columns).first == column && sorts_every_row?(index) }
+        end
+
+        def self.sorts_every_row?(index)
+          [nil, :btree].include?(index.using) && index.where.nil? && index.opclasses.blank?
         end
 
         def self.sortable_attributes(scope, dashboard)
