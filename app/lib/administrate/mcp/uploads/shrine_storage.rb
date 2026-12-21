@@ -9,8 +9,6 @@ module Administrate
       # checked and attached cannot be replaced afterwards; on S3 the copy happens server side.
       # Metadata comes from the uploader's own extraction, so the host's `determine_mime_type` and
       # `store_dimensions` plugins apply, and runs only once the size is known to be acceptable.
-      # S3 answers 403 for a missing file when the credentials lack `s3:ListBucket`, so a refused
-      # lookup is reported and read as a file that was not uploaded.
       class ShrineStorage
         Upload = Data.define(:mime_type, :size, :value)
 
@@ -35,7 +33,7 @@ module Administrate
 
         def fetch(key, filename:, max_size:)
           original = uploaded_file(key, filename)
-          return unless uploaded?(original)
+          return unless original.exists?
 
           copy = uploader.upload(original, location: "#{SecureRandom.uuid}#{File.extname(key)}")
           copy.open do
@@ -50,22 +48,6 @@ module Administrate
         end
 
         private
-
-        def uploaded?(file)
-          file.exists?
-        rescue StandardError => e
-          raise unless s3_forbidden?(e)
-
-          BaseTool.report_error(e)
-          Rails.logger.warn("[administrate-mcp] S3 refused to look up upload #{file.id}: read as not uploaded. " \
-                            'Check s3:GetObject; without s3:ListBucket, S3 also refuses a missing file.')
-          false
-        end
-
-        def s3_forbidden?(error)
-          defined?(::Aws::S3::Errors::ServiceError) && error.is_a?(::Aws::S3::Errors::ServiceError) &&
-            error.context&.http_response&.status_code == 403
-        end
 
         def describe(file, filename)
           metadata = file.metadata.merge(uploader.extract_metadata(file).compact, 'filename' => filename)
