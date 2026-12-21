@@ -30,6 +30,12 @@ RSpec.describe Administrate::MCP::Authentication do
         it 'returns the write scope' do
           expect(described_class.authenticate!(request).scopes).to eq(['write'])
         end
+
+        it 'drops the write scope once the host no longer lets the admin write' do
+          Administrate::MCP.config.write_access_allowed = ->(candidate) { candidate != admin }
+
+          expect(described_class.authenticate!(request).scopes).to eq([])
+        end
       end
     end
 
@@ -48,6 +54,12 @@ RSpec.describe Administrate::MCP::Authentication do
         it 'returns the asserted identity' do
           expect(described_class.authenticate!(request)).to eq(fallback_identity)
         end
+
+        it 'drops the write scope it asserts once the host no longer lets the admin write' do
+          Administrate::MCP.config.write_access_allowed = ->(_admin) { false }
+
+          expect(described_class.authenticate!(request).scopes).to eq([])
+        end
       end
 
       context 'with a bearer token this server did not issue' do
@@ -65,6 +77,12 @@ RSpec.describe Administrate::MCP::Authentication do
         it 'keeps using the OAuth token' do
           expect(described_class.authenticate!(request).admin).to eq(admin)
           expect(fallback).not_to have_received(:call)
+        end
+
+        it 'drops the write scope the token was granted once the host no longer lets the admin write' do
+          Administrate::MCP.config.write_access_allowed = ->(_admin) { false }
+
+          expect(described_class.authenticate!(request).scopes).to eq([])
         end
       end
 

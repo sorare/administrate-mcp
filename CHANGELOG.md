@@ -26,6 +26,11 @@ minor release may change behaviour a host depends on; the entry says so when it 
   carries the record's display name and slug only when `show?` allows it, its `id` otherwise.
   `FieldSerializer.serialize` and `serialize_row` take an `admin:` keyword for this; without it they
   check nothing, as before.
+- `config.write_access_allowed`, a proc taking the admin and asked on every call: when it answers
+  false, the call loses the `write` scope its API key, OAuth token or fallback identity carries. A
+  key's scope was fixed at creation, so an admin whose write permission was revoked kept writing
+  with the keys they already held. It defaults to `true`, which keeps the previous behaviour; hosts
+  should set it to the permission that decides who may create a write-enabled key.
 
 ### Added
 

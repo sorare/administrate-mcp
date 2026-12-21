@@ -122,9 +122,11 @@ module Administrate
         end
 
         def active!(identity)
-          return identity if Administrate::MCP.config.admin_active.call(identity.admin)
+          config = Administrate::MCP.config
+          raise InactiveAdminError, 'Admin is no longer active' unless config.admin_active.call(identity.admin)
+          return identity if config.write_access_allowed.call(identity.admin)
 
-          raise InactiveAdminError, 'Admin is no longer active'
+          Identity.new(admin: identity.admin, scopes: identity.scopes.to_a.map(&:to_s) - [ApiKey::WRITE_SCOPE])
         end
 
         def authenticate_oauth_token!(oauth_token)

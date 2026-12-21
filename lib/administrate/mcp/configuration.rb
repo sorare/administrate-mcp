@@ -43,6 +43,7 @@ module Administrate
                     :admin_origin,
                     :current_admin,
                     :admin_active,
+                    :write_access_allowed,
                     :identity_fallback,
                     :oauth,
                     :sign_in,
@@ -86,6 +87,7 @@ module Administrate
         @admin_origin = nil
         @current_admin = ->(_controller) {}
         @admin_active = ->(_admin) { true }
+        @write_access_allowed = ->(_admin) { true }
         @identity_fallback = ->(_request) {}
         @oauth = true
         @sign_in = nil

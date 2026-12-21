@@ -15,6 +15,7 @@ Administrate::MCP.configure do |c|
   c.admin_foreign_key = :administrator_id
   c.current_admin = ->(controller) { controller.send(:warden)&.authenticate(scope: :administrator) }
   c.admin_active = ->(admin) { admin.admin? && admin.anonymized_at.nil? }
+  c.write_access_allowed = ->(admin) { AdministratorPolicy.new(admin, admin).mcp_write? }
   c.sign_in = lambda do |controller|
     controller.send(:store_location_for, :administrator, controller.request.fullpath)
     controller.redirect_to(controller.main_app.new_administrator_session_path)
@@ -184,6 +185,7 @@ end
 | `admin_origin`              | `nil`                              | Admin origin, where the consent screen lives. String or proc                                                                                                                     |
 | `current_admin`             | returns `nil`                      | Proc taking the OAuth controller, returning the signed-in admin                                                                                                                  |
 | `admin_active`              | `true`                             | Proc taking the authenticated admin. Return false and the call is refused with 401 `inactive_admin`, so a credential does not outlive the person's admin status                  |
+| `write_access_allowed`      | `true`                             | Proc taking the authenticated admin. Return false and the call loses the `write` scope, whatever its API key, OAuth token or fallback identity was granted, so revoking an admin's write permission takes effect on keys and tokens already issued |
 | `identity_fallback`         | returns `nil`                      | Proc taking the request, returning an `Authentication::Identity` or nil, consulted when no credential the engine issued matched                                                  |
 | `oauth`                     | `true`                             | Whether the engine serves its own OAuth 2.1 server. False draws no OAuth routes and never looks an access token up                                                               |
 | `sign_in`                   | `nil` (renders 401)                | Proc taking the OAuth controller, sending an anonymous visitor to sign in                                                                                                        |
