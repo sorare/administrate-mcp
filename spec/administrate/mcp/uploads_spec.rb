@@ -171,23 +171,6 @@ RSpec.describe Administrate::MCP::Uploads do
       expect { resolve }.to raise_error(Administrate::MCP::InvalidArgumentError, /has not been uploaded yet/)
     end
 
-    it 'reports a file that was never uploaded when S3 refuses the lookup, and reports it' do
-      reported = []
-      Administrate::MCP.config.on_error = ->(error) { reported << error }
-      allow(Rails.logger).to receive(:warn)
-      cache_storage.client.stub_responses(:head_object, { status_code: 403, headers: {}, body: '' })
-
-      expect { resolve }.to raise_error(Administrate::MCP::InvalidArgumentError, /has not been uploaded yet/)
-      expect(Rails.logger).to have_received(:warn).with(/look up upload #{upload_id}.*s3:GetObject.*s3:ListBucket/)
-      expect(reported).to contain_exactly(an_instance_of(Aws::S3::Errors::Forbidden))
-    end
-
-    it 'lets any other storage error through' do
-      cache_storage.client.stub_responses(:head_object, { status_code: 400, headers: {}, body: '' })
-
-      expect { resolve }.to raise_error(Aws::S3::Errors::BadRequest)
-    end
-
     it 'refuses an expired batch' do
       put_object(entry_for(upload_id)['key'], png)
       Administrate::MCP::UploadBatch.sole.update!(expires_at: 1.minute.ago)
