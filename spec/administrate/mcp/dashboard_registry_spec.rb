@@ -58,6 +58,15 @@ RSpec.describe Administrate::MCP::DashboardRegistry do
       expect(records).to eq([kept])
     end
 
+    it 'takes a table name that gives its schema' do
+      stub_const('PublicGadget', Class.new(ApplicationRecord) { self.table_name = 'public.gadgets' })
+      kept, = create_list(:gadget, 2)
+
+      records = within(PublicGadget, PublicGadget.all) { PublicGadget.where(id: kept.id) }
+
+      expect(records.map(&:id)).to eq([kept.id])
+    end
+
     it 'compares every column of a composite primary key' do
       stub_const('Placement', Class.new(ApplicationRecord) do
         self.table_name = 'article_widgets'

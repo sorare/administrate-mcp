@@ -10,6 +10,8 @@ module Administrate
     # default scope for MCP reads — mirroring an admin controller's custom scoped_resource.
     # The engine's own dashboards and their subclasses are left out unless they set MCP_EXPOSED = true.
     class DashboardRegistry
+      KEPT_ALIAS = 'mcp_kept'
+
       Entry =
         Struct.new(:dashboard_class, :model_class, :description, :base_scope, keyword_init: true) do
           def scope
@@ -19,9 +21,10 @@ module Administrate
           def within_base_scope(relation)
             return relation unless base_scope
 
+            kept_records = Arel::Table.new(KEPT_ALIAS)
             keys = Array(model_class.primary_key)
             kept = scope.unscope(:order, :limit, :offset).reselect(*keys)
-            kept_keys = model_class.base_class.unscoped.from(kept, model_class.quoted_table_name).select(*keys)
+            kept_keys = model_class.base_class.unscoped.from(kept, KEPT_ALIAS).select(keys.map { kept_records[_1] })
             key_columns = Arel::Nodes::Grouping.new(keys.map { |key| model_class.arel_table[key] })
             relation.where(key_columns.in(kept_keys.arel))
           end
