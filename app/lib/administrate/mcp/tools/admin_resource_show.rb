@@ -103,9 +103,9 @@ module Administrate
           rows =
             ids.map do |single_id|
               record = find_record(scope, entry, single_id)
-              if record.nil?
+              if record.nil? && !class_refused?(admin, entry)
                 { id: single_id, error: "#{resource.capitalize} not found" }
-              elsif !authorized?(admin, record, :show?)
+              elsif record.nil? || !authorized?(admin, record, :show?)
                 { id: single_id, error: "You are not authorized to show this #{resource}" }
               else
                 [FieldSerializer.admin_url_for(record)] +
@@ -120,15 +120,17 @@ module Administrate
         end
 
         def self.missing_response(admin, entry, resource, id)
-          authorize_resource!(admin, entry.model_class, :show?) unless class_check_undecided?(admin, entry)
+          authorize_resource!(admin, entry.model_class, :show?) if class_refused?(admin, entry)
           error_response("#{resource.capitalize} not found for: #{id}")
         end
 
-        def self.class_check_undecided?(admin, entry)
-          authorized?(admin, entry.model_class, :show?)
+        def self.class_refused?(admin, entry)
+          authorize_resource!(admin, entry.model_class, :show?)
           false
-        rescue StandardError
+        rescue ResourceForbiddenError
           true
+        rescue StandardError
+          false
         end
 
         def self.find_record(scope, entry, id)

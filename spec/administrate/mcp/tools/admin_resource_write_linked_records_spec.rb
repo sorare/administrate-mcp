@@ -77,6 +77,16 @@ RSpec.describe Administrate::MCP::Tools::AdminResourceWrite do
       expect(read_back['author_id']).to eq(author.id)
     end
 
+    it 'shows the bare id of a record outside the authorization scope of the admin' do
+      Administrate::MCP.config.authorization = Class.new(Administrate::MCP::Authorization::Base) do
+        define_method(:scope) { |_admin, relation| relation.klass == Admin ? relation.none : relation }
+      end.new
+
+      read_back = data_of(call_tool(attributes: attributes.merge('author_id' => author.id)))[:read_back]
+
+      expect(read_back['author_id']).to eq(author.id)
+    end
+
     it 'finds the record by the key the association declares' do
       widget = create(:widget, name: 'Blue widget', slug: 'blue')
       types = ArticleDashboard::ATTRIBUTE_TYPES.merge(featured_widget: Administrate::Field::BelongsTo)
@@ -173,6 +183,21 @@ RSpec.describe Administrate::MCP::Tools::AdminResourceWrite do
       expect(changes).to eq(
         'subject_id' => { before: unlisted.id, after: { type: 'Gadget', id: gadget.id, name: 'Red gadget' } },
         'subject_type' => { before: 'ArticleWidget', after: 'Gadget' }
+      )
+    end
+
+    it 'names the new record of a polymorphic belongs_to when only its type changes' do
+      widget = create(:widget, name: 'Blue widget')
+      gadget = create(:gadget, id: widget.id, label: 'Red gadget')
+      article.update!(subject: widget)
+      arguments = { id: article.id, attributes: { 'subject' => gadget.to_global_id.to_s } }
+
+      preview = data_of(call_tool(**arguments))
+      written = data_of(call_tool(**arguments, preview_token: preview[:preview_token]))
+
+      expect([preview, written].pluck(:changes)).to all(
+        include('subject_id' => { before: { type: 'Widget', id: widget.id, name: 'Blue widget' },
+                                  after: { type: 'Gadget', id: gadget.id, name: 'Red gadget' } })
       )
     end
   end

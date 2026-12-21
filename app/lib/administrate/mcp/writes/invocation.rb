@@ -81,14 +81,14 @@ module Administrate
           unknown = unknown_attributes(outcome)
           return [format(OUTSIDE_ADMIN_FORM_ERROR, names: unknown.join(', '))] if unknown.any?
           return outcome.errors if outcome.errors.any?
-          return draft_state_errors(outcome.record) unless @record
+          return draft_state_errors(outcome) unless @record
 
           shown_changes(outcome).empty? && not_read_back(outcome).nil? ? [NO_CHANGE_ERROR] : []
         end
 
         def unknown_attributes(outcome)
           unknown = outcome.unknown_attributes.to_a
-          unknown.empty? ? [] : unknown - shown.renamed(unknown, original, outcome.record)
+          unknown.empty? ? [] : unknown - shown.renamed(unknown, outcome.record)
         end
 
         def not_read_back(outcome)
@@ -99,8 +99,9 @@ module Administrate
           @record || @resource.model_class.new
         end
 
-        def draft_state_errors(record)
-          live = DraftState.live_attributes(record).slice(*form_names)
+        def draft_state_errors(outcome)
+          set_names = outcome.unknown_attributes.to_a.any? ? form_names | outcome.changes.keys : form_names
+          live = DraftState.live_attributes(outcome.record).slice(*set_names)
           return [] if live.empty?
 
           attributes = live.map { |name, value| "#{name} to #{value.to_json}" }.join(' and ')

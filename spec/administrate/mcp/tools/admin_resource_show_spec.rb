@@ -77,6 +77,16 @@ RSpec.describe Administrate::MCP::Tools::AdminResourceShow do
       end
     end
 
+    it 'does not tell an admin refused on the resource which ids of a batch exist' do
+      Administrate::MCP.config.authorization = Class.new(Administrate::MCP::Authorization::Base) do
+        def authorized?(_admin, _target, action) = action != :show?
+      end.new
+
+      rows = call(resource: 'widget', id: [widget.id, SecureRandom.uuid], fields: %w[id])['rows']
+
+      expect(rows.pluck('error')).to all(eq('You are not authorized to show this widget'))
+    end
+
     describe 'associated records the admin may not read' do
       before { create(:gadget, widget:, label: 'Dial') }
 

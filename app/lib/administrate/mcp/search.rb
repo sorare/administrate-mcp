@@ -7,6 +7,10 @@ module Administrate
     class Search < Administrate::Search
       private
 
+      def search_results(resources)
+        search_attributes.empty? && term.present? ? resources.none : super
+      end
+
       def search_attributes
         super - DashboardRegistry.skipped_attributes(@dashboard)
       end

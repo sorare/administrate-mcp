@@ -25,7 +25,6 @@ module Administrate
 
         delegate :renamed, to: :@reader_values
 
-        # The values of a record at this time, which a later reload of it does not change.
         def state(record)
           record.attributes.merge(association_values(record))
         end
@@ -65,6 +64,7 @@ module Administrate
         private
 
         def shown_changes(changes, record)
+          changes = linked_records.with_relinked_keys(changes, record)
           changes.slice(*shown_names).to_h do |name, (before, after)|
             next [name, { before: FILTERED, after: FILTERED }] if hidden?(name)
 

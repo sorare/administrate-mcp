@@ -125,6 +125,29 @@ RSpec.describe Administrate::MCP::Tools::AdminResourceWrite do
     end
   end
 
+  it 'does not show an object that is not plain data' do
+    add_to_form(:audience)
+    allow_any_instance_of(Article).to receive(:audience) do |article| # rubocop:disable RSpec/AnyInstance
+      Struct.new(:record).new(article)
+    end
+    article = create(:article, internal_note: 'secret')
+
+    response = call_tool(id: article.id, attributes: { 'audience' => 'press' })
+
+    expect(data_of(response)).to include(changes: {}, not_read_back: { 'audience' => 'press' })
+    expect(response.content.to_json).not_to include('secret')
+  end
+
+  it 'never writes through a reader during a preview' do
+    add_to_form(:audience)
+    allow_any_instance_of(Article).to receive(:audience) { create(:widget).name } # rubocop:disable RSpec/AnyInstance
+
+    data = data_of(call_tool(attributes: { 'title' => 'Notes', 'audience' => 'press' }))
+
+    expect(data[:not_read_back]).to eq('audience' => 'press')
+    expect(Widget.count).to eq(0)
+  end
+
   describe 'an attribute its controller posts under another name' do
     before do
       add_to_form(:headline)
@@ -145,6 +168,42 @@ RSpec.describe Administrate::MCP::Tools::AdminResourceWrite do
 
       expect(answers.pluck(:changes)).to all(include('headline' => { before: 'Draft notes', after: 'Launch' }))
     end
+  end
+
+  it 'accepts a hash the controller posts under another name when the record completes it' do
+    add_to_form(:headline)
+    rename_in_controller(:headline, :title)
+    allow_any_instance_of(Article).to receive(:headline).and_return({ eur: 5, version: 2 }) # rubocop:disable RSpec/AnyInstance
+    allow_any_instance_of(Console::ArticlesController).to( # rubocop:disable RSpec/AnyInstance
+      receive(:resource_params).and_return(ActionController::Parameters.new(title: 'Launch').permit!)
+    )
+
+    read_back = data_of(call_tool(attributes: { 'headline' => { 'eur' => 5 } }))[:read_back]
+
+    expect(read_back['headline']).to eq('eur' => 5, 'version' => 2)
+  end
+
+  it 'refuses to create the record live through an attribute posted under another name' do
+    add_to_form(:headline)
+    stub_const('ArticleDashboard::FORM_ATTRIBUTES', %i[title headline])
+    rename_in_controller(:headline, :status)
+    allow_any_instance_of(Article).to receive(:headline, &:status) # rubocop:disable RSpec/AnyInstance
+
+    response = call_tool(attributes: { 'title' => 'Notes', 'headline' => 'published' })
+
+    expect(data_of(response)[:errors])
+      .to eq([format(writes::DRAFT_STATE_ERROR, resource: 'article', attributes: 'status to "draft"')])
+  end
+
+  it 'refuses a dropped attribute that the record sets to another value' do
+    add_to_form(:headline)
+    allow_any_instance_of(Console::ArticlesController).to( # rubocop:disable RSpec/AnyInstance
+      receive(:resource_params).and_wrap_original { |original| original.call.except(:headline) }
+    )
+
+    response = call_tool(attributes: { 'title' => 'Notes', 'headline' => 'Launch' })
+
+    expect(data_of(response)[:errors]).to eq([format(writes::OUTSIDE_ADMIN_FORM_ERROR, names: 'headline')])
   end
 
   it 'refuses an attribute of the form its controller drops' do

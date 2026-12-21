@@ -63,6 +63,12 @@ RSpec.describe Administrate::MCP::Tools::AdminResourceList do
         end
       end
 
+      it 'finds nothing when the MCP reads none of the searchable attributes' do
+        stub_const('WidgetDashboard::MCP_SKIPPED_ATTRIBUTES', WidgetDashboard.new.search_attributes)
+
+        expect(call(resource: 'widget', query: 'zebra-4821')['meta']['total_count']).to eq(0)
+      end
+
       it 'matches an exact slug' do
         widget = Widget.first
 

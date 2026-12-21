@@ -34,7 +34,7 @@ minor release may change behaviour a host depends on; the entry says so when it 
 - `admin_resource_write` showed the foreign key, or the ids, of an association named in
   `MCP_SKIPPED_ATTRIBUTES`. They are now `[FILTERED]`.
 - `admin_resource_list` searched the attributes named in `MCP_SKIPPED_ATTRIBUTES`, which let a wildcard
-  search find their value.
+  search find their value. A search on a resource left with no searchable attribute finds nothing.
 - `admin_resource_show` answered an internal error when the `show?` of a policy reads the record.
 
 ## [0.11.0] - 2026-12-21

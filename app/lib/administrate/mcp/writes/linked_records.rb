@@ -28,6 +28,11 @@ module Administrate
           changes.fetch(type_column) { [record&.public_send(type_column)] * 2 }
         end
 
+        def with_relinked_keys(changes, record)
+          keys = reflections.keys.select { |key| changes.key?(type_column(key)) && !changes.key?(key) }
+          changes.merge(keys.index_with { |key| [record.public_send(key)] * 2 })
+        end
+
         def summary(column, id, type = nil)
           reflection = reflections[column]
           return if reflection.nil? || id.blank?
