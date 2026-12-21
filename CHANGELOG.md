@@ -8,6 +8,14 @@ minor release may change behaviour a host depends on; the entry says so when it 
 
 ## [Unreleased]
 
+### Security
+
+- **Behaviour change:** `admin_resource_list`, `admin_resource_show`, `admin_resource_list_resources` and any other
+  `AdminDashboardTool` now check `requires_roles` and `default_required_roles`, as the other tools do. They only
+  asked the authorization adapter about the resource. A host that sets `default_required_roles` and
+  lets its policies decide who reads what clears the roles of each of these tools with an empty `requires_roles`:
+  see [Authorization adapters](docs/configuration.md#authorization-adapters).
+
 ## [0.13.0] - 2026-12-21
 
 ### Added

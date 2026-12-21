@@ -16,6 +16,7 @@ module Administrate
         end
 
         def check_roles!(admin, resource: nil, **)
+          super
           return unless resource && policy_action
 
           entry = find_dashboard_entry!(admin, resource)

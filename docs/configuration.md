@@ -247,6 +247,18 @@ Both inherit `authorize_roles!` from `Authorization::Base`: a tool's `requires_r
 answer `can_access?` raises `Administrate::MCP::ConfigurationError` rather than letting the call
 through. Clear `default_required_roles`, give the class the method, or override `authorize_roles!`.
 
+The roles apply to every tool, those that read included, and come before the policy of the resource.
+When the policies alone should decide who reads what, keep `default_required_roles` for the other
+tools and clear it for the ones that read, with an empty `requires_roles`:
+
+```ruby
+Rails.application.config.to_prepare do
+  Administrate::MCP::Tools::AdminResourceListResources.requires_roles
+  Administrate::MCP::Tools::AdminResourceList.requires_roles
+  Administrate::MCP::Tools::AdminResourceShow.requires_roles
+end
+```
+
 `report_mcp_improvement` requires no role: reporting that a tool description or result is wrong is
 not a privileged action, so it stays open to any authenticated admin regardless of
 `default_required_roles`.
