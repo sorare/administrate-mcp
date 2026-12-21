@@ -28,7 +28,8 @@ module Administrate
           'A record that can wait in a draft, inactive or pending state is always created in it: making it live',
           '(publish, activate, enable) is a separate update, with its own preview and its own yes, after the',
           'record has been reviewed. Attributes are named as the admin form posts them: an association is its',
-          'foreign key (author_id), a JSON field is given whole. An update gives only the attributes it',
+          'foreign key (author_id), a JSON field is given whole, a file is <attribute>_upload_id from',
+          'uploads_prepare (with write: create or update). An update gives only the attributes it',
           'changes. Your admin roles apply as in the admin. Start from a live record of the same kind',
           '(admin_resource_show) rather than from scratch.'
         ].join(' ')
@@ -62,7 +63,7 @@ module Administrate
           def execute(admin:, resource:, attributes:, id: nil, preview_token: nil)
             write_resource = Writes::Resource.find!(resource)
             record = write_resource.find_record!(id, admin:) if id.present?
-            authorize_write!(admin, write_resource, record)
+            write_resource.authorize!(admin, record ? 'update' : 'create', record)
             result = Writes::Invocation.new(resource: write_resource, admin:, attributes: attributes || {}, record:,
                                             preview_token:).call
             return error_response(result.error, data: result.data) if result.error
@@ -86,17 +87,6 @@ module Administrate
           def check_roles!(admin, resource: nil, id: nil, **)
             super
             Writes::Resource.find!(resource).route!(id.present? ? 'update' : 'create')
-          end
-
-          def authorize_write!(admin, write_resource, record)
-            target = record || write_resource.model_class.new
-            predicate = record ? :update? : :create?
-            authorization = Administrate::MCP.config.authorization
-            return unless authorization.defines?(admin, target, predicate)
-            return if authorization.authorized?(admin, target, predicate)
-
-            raise ResourceForbiddenError, "Your admin roles do not let you #{predicate.to_s.delete_suffix('?')} " \
-                                          "this #{write_resource.name}"
           end
         end
       end

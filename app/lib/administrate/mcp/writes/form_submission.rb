@@ -253,9 +253,7 @@ module Administrate
         def form_attributes
           @attributes.to_h do |name, value|
             field_class = field_class(name)
-            if field_class.is_a?(Class) && field_class <= Administrate::Field::Polymorphic
-              check_polymorphic!(name, value)
-            end
+            check_polymorphic!(name, value) if polymorphic?(field_class)
             [name, form_value(field_class, value)]
           end
         end
@@ -263,10 +261,14 @@ module Administrate
         def form_value(field_class, value)
           settings = Administrate::MCP.config.writes.field_settings(field_class)
           return settings.form_value.call(value) if settings&.form_value
-          return value unless field_class.is_a?(Class) && field_class <= Administrate::Field::Polymorphic
-          return value unless value.is_a?(String)
+          return value.to_json if value.is_a?(Hash) && FieldSerializer.serializer_for(field_class) == :attachment
+          return value unless polymorphic?(field_class) && value.is_a?(String)
 
           { 'type' => Administrate::Field::Polymorphic.to_s, 'value' => value }
+        end
+
+        def polymorphic?(field_class)
+          field_class.is_a?(Class) && field_class <= Administrate::Field::Polymorphic
         end
 
         def check_polymorphic!(name, value)

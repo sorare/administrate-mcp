@@ -79,6 +79,11 @@ limits) does not see them.
   says so.
 
 - A `Polymorphic` field takes the GlobalID of a record of one of its `classes`.
+- An attachment (a field serialized as `:attachment`, such as `Administrate::Field::Shrine`) takes
+  `<attribute>_upload_id`, an upload from `uploads_prepare` with `write: "create"` or `"update"`,
+  checked as for an action and posted under the attribute's own name. A value given to the
+  attachment attribute itself is refused. See
+  [Presigned uploads](uploads.md#through-admin_resource_write).
 
 The controller's refusal answers a tool error: a 401 or 403, `Administrate::NotAuthorizedError`, or a
 redirect with an alert at the preview.
@@ -108,7 +113,8 @@ such as `tag_ids`) is shown as the sorted ids before and after. Nested attribute
 column in `MCP_SKIPPED_ATTRIBUTES`, a field of a skipped class (`Administrate::Field::Password` by
 default) or an encrypted attribute is shown as `[FILTERED]`, and is filtered from the arguments the
 `on_tool_call` hook receives. A time is shown in each zone of
-`config.writes.time_zones` (`{ 'utc' => 'UTC' }` by default).
+`config.writes.time_zones` (`{ 'utc' => 'UTC' }` by default). An attachment the call sets from an
+upload is shown by the `filename`, `size` and `mime_type` of its file, never its content.
 
 ## Host field classes
 

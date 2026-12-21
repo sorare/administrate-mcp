@@ -35,6 +35,7 @@ ActiveRecord::Schema[8.1].define(version: 0) do
     t.string :edit_token
     t.jsonb :subtitle
     t.boolean :live, null: false, default: true
+    t.jsonb :cover_data
     t.timestamps
   end
 

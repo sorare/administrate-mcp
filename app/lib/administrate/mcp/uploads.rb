@@ -2,18 +2,20 @@
 
 module Administrate
   module MCP
-    # Presigned uploads. `prepare` checks that the caller may use the target action, records a
-    # batch, and hands out one presigned upload per file. `resolve` turns an upload_id back into an
-    # attachment value for that same action and attribute: it copies the uploaded object to a key
+    # Presigned uploads. `prepare` checks that the caller may use the target, an action or a write
+    # (WriteTargets), records a batch, and hands out one presigned upload per file. `resolve` turns an
+    # upload_id back into an attachment value for that same target and attribute: it copies the uploaded object to a key
     # the client cannot write to, checks the copy's real size and content type, and remembers the
     # copy so a retried action gets the same file.
     module Uploads
+      TARGET_ERROR = 'Give either action, for an action that accepts uploads, or write (create or update), for ' \
+                     'admin_resource_write, not both'
+
       class << self
-        def prepare(admin:, resource:, action:, attribute:, files:)
-          definition = upload_action!(admin, resource, action, attribute.to_sym)
-          rules = rules_for(definition, attribute.to_sym)
+        def prepare(admin:, resource:, attribute:, files:, action: nil, write: nil)
+          target, rules = target!(admin, resource, attribute, action:, write:)
           storage = presignable_storage!
-          entries = build_entries(files, rules, action: definition.key, attribute: attribute.to_s)
+          entries = build_entries(files, rules, action: target, attribute: attribute.to_s)
           UploadBatch.create!(admin:, expires_at: config.batch_ttl.seconds.from_now, files: entries)
 
           entries.to_h do |entry|
@@ -40,12 +42,11 @@ module Administrate
           Administrate::MCP.config.uploads
         end
 
-        def upload_action!(admin, resource, name, attribute)
-          definition = Actions.find!(Actions.entry!(resource), name)
-          return definition if definition.uploads.key?(attribute) && definition.allowed_for(admin, nil)
+        def target!(admin, resource, attribute, action:, write:)
+          raise InvalidArgumentError, TARGET_ERROR unless action.present? ^ write.present?
+          return WriteTargets.prepare!(admin, resource, write, attribute) if write.present?
 
-          raise InvalidArgumentError, "No action #{name} of #{resource} that accepts an upload for #{attribute} " \
-                                      'is available to you'
+          Declarations.prepare!(admin, resource, action, attribute.to_sym)
         end
 
         def presignable_storage!

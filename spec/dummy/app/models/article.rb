@@ -1,6 +1,8 @@
 # frozen_string_literal: true
 
 class Article < ApplicationRecord
+  include PictureUploader::Attachment(:cover)
+
   belongs_to :author, class_name: 'Admin', optional: true
   belongs_to :subject, polymorphic: true, optional: true
   has_many :article_widgets, dependent: :delete_all

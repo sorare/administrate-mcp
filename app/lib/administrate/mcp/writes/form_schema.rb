@@ -39,8 +39,7 @@ module Administrate
             JsonSchemaEnums.rewrite(schema, max: writes.max_enum_values, note: writes.enum_note)
           end
 
-          def attribute_names(dashboard, record)
-            action = form_action(dashboard, record)
+          def attribute_names(dashboard, record, action: form_action(dashboard, record))
             form_attributes(dashboard, action).flat_map do |attribute|
               permitted_names(dashboard, record, action, attribute)
             rescue StandardError => e
