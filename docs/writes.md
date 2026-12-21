@@ -72,12 +72,14 @@ limits) does not see them.
   record) when it defines that predicate, as for routed actions. The controller authorizes again.
 - An attribute the form does not permit is refused rather than dropped, and so is one the controller
   drops. A controller may post an attribute of its form to the model under another name: the attribute is
-  accepted when the record's reader of the same name holds the value given.
+  accepted when the record's reader of the same name holds the value given, in the same format (a time or
+  a decimal written another way is refused).
 - An update that changes nothing is refused.
 - A record that can wait in a draft state is created in it: a boolean column named in
   `config.writes.live_flags` (`active enabled published live`) must be false, and an enum or AASM
   state with a value in `config.writes.draft_states` (`draft unpublished inactive pending created`)
-  must hold one, when the new form sets that column, under its own name or another. Going live is an update of its own, whose preview
+  must hold one, when the new form sets that column. When the controller posts an attribute under another
+  name, the columns the create changes from their database default are checked too. Going live is an update of its own, whose preview
   says so.
 - A create or an update that sets a date column named in `config.writes.live_dates` (`publish_at
   published_at`) is accepted, and its preview asks to say when the record goes live.
