@@ -14,6 +14,13 @@ module Administrate
           def scope
             base_scope ? base_scope.call : model_class.all
           end
+
+          def within_base_scope(relation)
+            return relation unless base_scope
+
+            primary_key = model_class.primary_key
+            relation.where(primary_key => scope.unscope(:order, :limit, :offset).reselect(primary_key))
+          end
         end
 
       class << self
@@ -79,8 +86,21 @@ module Administrate
           class_name.delete_suffix('Dashboard').safe_constantize
         end
 
+        def entry_for(model_class)
+          registry[model_class.name.underscore]
+        end
+
         def dashboard_class_for(model_class)
-          registry[model_class.name.underscore]&.dashboard_class || "#{model_class.name}Dashboard".safe_constantize
+          entry_for(model_class)&.dashboard_class || "#{model_class.name}Dashboard".safe_constantize
+        end
+
+        def withheld?(model_class)
+          entry_for(model_class).nil? && dashboard_class_for(model_class).present?
+        end
+
+        def within_base_scope(relation)
+          entry = entry_for(relation.klass)
+          entry ? entry.within_base_scope(relation) : relation
         end
 
         def skipped_attributes(dashboard)

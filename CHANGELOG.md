@@ -22,6 +22,9 @@ minor release may change behaviour a host depends on; the entry says so when it 
 - The `query` of `admin_resource_list` no longer searches an attribute whose field class is in
   `config.skipped_field_classes`, nor a field of an associated record that the dashboard of that record hides, with
   `MCP_SKIPPED_ATTRIBUTES` or by its field class.
+- **Behaviour change:** `expand` follows the dashboard of the associated model. One left out of the MCP, with
+  `MCP_EXPOSED = false` or because it is outside `config.dashboard_paths`, answers `count` and an `error` instead of
+  `items`, and `MCP_BASE_SCOPE` applies to the records it counts and expands. A model without a dashboard expands as before.
 
 ## [0.13.0] - 2026-12-21
 

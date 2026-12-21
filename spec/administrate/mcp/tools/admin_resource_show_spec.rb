@@ -107,6 +107,7 @@ RSpec.describe Administrate::MCP::Tools::AdminResourceShow do
 
     describe 'associated records the admin may not read' do
       before { create(:gadget, widget:, label: 'Dial') }
+      after { Administrate::MCP::DashboardRegistry.reset! }
 
       it 'refuses to expand an association whose resource the admin may not list' do
         Administrate::MCP.config.authorization = Class.new(Administrate::MCP::Authorization::Base) do
@@ -128,6 +129,38 @@ RSpec.describe Administrate::MCP::Tools::AdminResourceShow do
 
         expect(gadgets['count']).to eq(1)
         expect(gadgets['items'].pluck('label')).to eq(%w[Dial])
+      end
+
+      it 'counts but does not expand an association whose dashboard sets MCP_EXPOSED to false' do
+        stub_const('GadgetDashboard::MCP_EXPOSED', false)
+        Administrate::MCP::DashboardRegistry.reset!
+
+        gadgets = call(resource: 'widget', id: widget.id, fields: %w[id], expand: %w[gadgets])['gadgets']
+
+        expect(gadgets).to eq('count' => 1, 'error' => 'The MCP does not expose gadget')
+      end
+
+      it 'expands only the associated records within the MCP_BASE_SCOPE of their dashboard' do
+        create(:gadget, widget:, label: 'Knob')
+        create(:gadget, label: 'Dial')
+        stub_const('GadgetDashboard::MCP_BASE_SCOPE', lambda {
+          Gadget.joins(:widget).select('gadgets.*', 'widgets.name').where(label: 'Dial').order('widgets.name')
+        })
+        Administrate::MCP::DashboardRegistry.reset!
+
+        gadgets = call(resource: 'widget', id: widget.id, fields: %w[id], expand: %w[gadgets])['gadgets']
+
+        expect(gadgets['count']).to eq(1)
+        expect(gadgets['items'].pluck('label')).to eq(%w[Dial])
+      end
+
+      it 'expands the associated records of a model without a dashboard as text' do
+        hide_const('GadgetDashboard')
+        Administrate::MCP::DashboardRegistry.registry.except!('gadget')
+
+        gadgets = call(resource: 'widget', id: widget.id, fields: %w[id], expand: %w[gadgets])['gadgets']
+
+        expect(gadgets).to include('count' => 1, 'items' => [start_with('#<Gadget')])
       end
 
       it 'gives only the id of an associated record the admin may not show' do
