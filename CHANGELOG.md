@@ -97,6 +97,9 @@ minor release may change behaviour a host depends on; the entry says so when it 
   overwrites values, and the host controllers it runs can send mail or call other services. Clients
   that confirm destructive tools now confirm it. The other tools' annotations were already right;
   `uploads_prepare` and `report_improvement` declare none, so clients apply the cautious defaults.
+- An action preview shows a text file param longer than five lines by its line and character counts
+  and its first five lines, and a binary one by its size, instead of echoing it whole. A CSV of
+  thousands of rows was sent back in full on every preview.
 
 ### Fixed
 

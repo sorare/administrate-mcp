@@ -346,6 +346,7 @@ and `preview_token`.
    ```json
    {
      "status": "preview",
+     "environment": "production",
      "resource": "order",
      "action": "refund",
      "description": "Refund the order to the card it was paid with, and email the customer.",
@@ -358,7 +359,9 @@ and `preview_token`.
    }
    ```
 
-   The instruction tells the client to show the preview and wait for an explicit yes.
+   The instruction tells the client to show the preview and wait for an explicit yes. A text file
+   param longer than five lines is shown by its `lines`, `characters` and `first_lines`, and a
+   binary one by its `bytes`; the run still receives the whole file.
 3. **Run.** The client calls again with the exact same arguments and the `preview_token`. The token
    is signed for this admin, this action and these arguments (the order of the top-level arguments
    may differ, nothing else), expires after `config.actions.preview_ttl`, and runs once: it is

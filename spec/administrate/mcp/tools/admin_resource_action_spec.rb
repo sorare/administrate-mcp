@@ -501,6 +501,27 @@ RSpec.describe Administrate::MCP::Tools::AdminResourceAction do
       expect(forms).to eq([{ 'since' => '', 'scope' => { 'region' => '' } }])
     end
 
+    it 'previews a long file param by its line count and first lines, and runs the whole of it' do
+      csv = (['name'] + Array.new(1000) { |index| "Widget #{index}" }).join("\n")
+      arguments = { resource: 'widget', action: 'import', params: { file: { filename: 'w.csv', content: csv } } }
+      preview_lines = Administrate::MCP::Actions::Invocation::PREVIEW_FILE_LINES
+
+      shown = call_action(**arguments).structured_content[:params]['file']
+
+      expect(shown).to eq('filename' => 'w.csv', 'lines' => 1001, 'characters' => csv.size,
+                          'first_lines' => csv.lines.first(preview_lines).map(&:chomp))
+      run_action(**arguments)
+      expect(Widget.where('name LIKE ?', 'Widget %').count).to be >= 1000
+    end
+
+    it 'previews a binary file param by its size' do
+      arguments = { resource: 'widget', action: 'import',
+                    params: { file: { filename: 'w.bin', base64: Base64.strict_encode64('x' * 3000) } } }
+
+      expect(call_action(**arguments).structured_content[:params]['file'])
+        .to eq('filename' => 'w.bin', 'bytes' => 3000)
+    end
+
     it 'refuses a file param that matches neither shape of a file, at the preview' do
       response = call_action(resource: 'widget', action: 'import', params: { file: { content: 'no filename' } })
 
