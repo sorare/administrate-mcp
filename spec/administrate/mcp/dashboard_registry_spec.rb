@@ -90,11 +90,45 @@ RSpec.describe Administrate::MCP::DashboardRegistry do
   end
 
   describe 'dashboard constants' do
+    def entry_of(name)
+      described_class.build_entry(Rails.root.join("app/dashboards/#{name}_dashboard.rb").to_s)
+    end
+
     it 'leaves out a dashboard that sets MCP_EXPOSED to false' do
       stub_const('GadgetDashboard::MCP_EXPOSED', false)
       described_class.reset!
 
       expect(described_class.find('gadget')).to be_nil
+    end
+
+    it 'leaves out the console dashboards of the engine, which a host subclasses' do
+      expect(entry_of('administrate_mcp_feedback')).to be_nil
+      expect(entry_of('administrate_mcp_api_key')).to be_nil
+      expect(described_class.resource_names).not_to include('administrate/mcp/feedback')
+    end
+
+    it 'leaves out a subclass of a subclass of a console dashboard' do
+      expect(entry_of('writable_administrate_mcp_api_key')).to be_nil
+    end
+
+    it 'leaves out a console dashboard that only has a description' do
+      stub_const('AdministrateMcpFeedbackDashboard::MCP_DESCRIPTION', 'Reports')
+
+      expect(entry_of('administrate_mcp_feedback')).to be_nil
+    end
+
+    it 'includes a console dashboard that sets MCP_EXPOSED to true' do
+      stub_const('AdministrateMcpFeedbackDashboard::MCP_EXPOSED', true)
+      described_class.reset!
+
+      expect(described_class.find('administrate/mcp/feedback').dashboard_class).to eq(AdministrateMcpFeedbackDashboard)
+    end
+
+    it 'does not pass MCP_EXPOSED on from another dashboard to its subclass' do
+      stub_const('GadgetDashboard::MCP_EXPOSED', false)
+      stub_const('WidgetDashboard', Class.new(GadgetDashboard))
+
+      expect(entry_of('widget').dashboard_class).to eq(WidgetDashboard)
     end
 
     it 'reads MCP_SKIPPED_ATTRIBUTES as symbols' do

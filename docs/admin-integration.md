@@ -106,9 +106,19 @@ end
 
 ## Listing the engine's tables over the protocol
 
-The consoles above are not MCP resources. The registry only reads your own dashboard directory, so
-the engine's dashboards are invisible to it whatever they are called. To expose a key list over the
-protocol, declare a dashboard in `app/dashboards` with an `MCP_DESCRIPTION` and a `self.model`:
+The consoles above are not MCP resources: the registry leaves out the engine's dashboards and every
+subclass of them. To expose one over the protocol, with its columns and the actions it declares, set
+`MCP_EXPOSED = true` in your subclass:
+
+```ruby
+class AdministrateMcpApiKeyDashboard < Administrate::MCP::ApiKeyDashboard
+  MCP_EXPOSED = true
+  MCP_DESCRIPTION = 'API keys admins authenticate to the MCP server with.'
+end
+```
+
+To expose other columns than those of the console, declare a dashboard of your own in
+`app/dashboards` instead, with an `MCP_DESCRIPTION` and a `self.model`:
 
 ```ruby
 # app/dashboards/administrate_mcp/api_key_dashboard.rb

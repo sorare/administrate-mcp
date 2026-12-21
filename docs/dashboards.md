@@ -30,7 +30,9 @@ base class, is not applied to every resource. A subclass that wants one declares
   resource in that first sentence.
 - `MCP_SKIPPED_ATTRIBUTES = %i[email]` keeps attributes visible in the admin UI but out of MCP
   reads, listings and field selection.
-- `MCP_EXPOSED = false` leaves the dashboard out of the MCP registry entirely.
+- `MCP_EXPOSED = false` leaves the dashboard out of the MCP registry entirely. The engine's own
+  dashboards (`Administrate::MCP::ApiKeyDashboard` and `Administrate::MCP::FeedbackDashboard`) and
+  their subclasses are left out by default; `MCP_EXPOSED = true` on a subclass exposes it.
 - Namespaced models work through the dashboard's own `self.model`, as in Administrate.
 - `MCP_BASE_SCOPE` replaces the model's default scope for MCP reads, mirroring an admin controller's
   `scoped_resource`.

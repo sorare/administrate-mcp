@@ -6,6 +6,9 @@ module Administrate
   module MCP
     # Default Administrate dashboard for the improvement reports the feedback tool stores. A host
     # that wants other columns subclasses it and redefines the constants it cares about.
+    #
+    # Neither this dashboard nor a subclass of it is an MCP resource, unless the subclass sets
+    # `MCP_EXPOSED = true`.
     class FeedbackDashboard < Administrate::BaseDashboard
       ATTRIBUTE_TYPES = {
         id: Field::String.with_options(searchable: false),
