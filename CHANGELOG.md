@@ -26,6 +26,11 @@ minor release may change behaviour a host depends on; the entry says so when it 
   `MCP_EXPOSED = false` or because it is outside `config.dashboard_paths`, answers `count` and an `error` instead of
   `items`, and `MCP_BASE_SCOPE` applies to the records it counts and expands. A model without a dashboard expands as before.
 
+### Fixed
+
+- `expand` ran one query per expanded record for each `belongs_to` its dashboard lists. It now loads them with one
+  query per association.
+
 ## [0.13.0] - 2026-12-21
 
 ### Added

@@ -68,6 +68,21 @@ RSpec.describe Administrate::MCP::FieldSerializer do
       expect(result[:gadgets][:items].first[:label]).to eq(gadget.label)
     end
 
+    it 'loads the associations of the expanded records at once, and only counts their collections' do
+      stub_const('WidgetDashboard::COLLECTION_ATTRIBUTES', %i[id admin gadgets])
+      article = create(:article, widgets: Array.new(3) { create(:gadget).widget })
+      loads = Hash.new(0)
+      count_load = ->(*, payload) { loads[payload[:name]] += 1 }
+
+      result = ActiveSupport::Notifications.subscribed(count_load, 'sql.active_record') do
+        described_class.serialize(article, ArticleDashboard.new, attributes: %i[widgets], expand: Set[:widgets])
+      end
+
+      expect(result[:widgets][:items].pluck(:admin)).to all(include(:id, :display))
+      expect(loads).to include('Admin Load' => 1, 'Gadget Count' => 3)
+      expect(loads).not_to have_key('Gadget Load')
+    end
+
     it 'does not expand fields outside the expand set' do
       result = described_class.serialize(widget, dashboard, attributes: %i[gadgets], expand: Set[:other])
 

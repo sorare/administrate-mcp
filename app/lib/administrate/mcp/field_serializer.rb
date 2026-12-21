@@ -201,7 +201,15 @@ module Administrate
           return related_records.map(&:to_s) unless dashboard_class
 
           dash = dashboard_class.new
-          related_records.map { |r| serialize(r, dash, attributes: dash.collection_attributes, admin:) }
+          related_records.preload(single_record_includes(dash)).map do |r|
+            serialize(r, dash, attributes: dash.collection_attributes, admin:)
+          end
+        end
+
+        def single_record_includes(dashboard)
+          dashboard.collection_includes.reject do |name|
+            expandable_field?(resolve_field_class(dashboard.attribute_types[name]))
+          end
         end
 
         def relation_count(relation)
