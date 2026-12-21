@@ -6,6 +6,7 @@ module Administrate
       # Lists/searches admin resources using Administrate dashboard definitions and search.
       class AdminResourceList < AdminDashboardTool
         MAX_PER_PAGE = 25
+        TOGGLE_FILTER_ERROR = '%<name>s takes no value: give true to apply it, or leave it out'
         MAX_EXPAND = 2
 
         def self.policy_action
@@ -32,7 +33,9 @@ module Administrate
               description:
                 'Search query (optional). Searches across searchable string fields ' \
                 '(e.g., slug, display_name). Uses exact matching by default — ' \
-                'use * as wildcard for partial matches (e.g., "*stellar*ligue*").'
+                'use * as wildcard for partial matches (e.g., "*stellar*ligue*"). When nothing matches exactly, ' \
+                'it falls back to a partial match and says so with meta.match "fuzzy": the rows then only ' \
+                'contain the query, so confirm the record before acting on it.'
             },
             filters: {
               type: 'object',
@@ -100,11 +103,12 @@ module Administrate
           dashboard = entry.dashboard_class.new
           per_page = per_page.to_i.clamp(1, MAX_PER_PAGE)
           page = [page.to_i, 1].max
-          scope = build_scope(admin_scope(admin, entry), entry, dashboard, query, filters)
+          scope, match = build_scope(admin_scope(admin, entry), entry, dashboard, query, filters)
           scope = apply_sort(scope, dashboard, sort, sort_direction)
           records = scope.page(page).per(per_page)
 
           response = build_response(records, dashboard, page, per_page, fields:, expand:, admin:)
+          response[:meta][:match] = match if match
           columns = response[:columns].drop(1).map(&:to_sym)
           json_response(response, meta: ToolViews::FieldHints.meta(entry, dashboard, columns, admin:))
         end
@@ -132,9 +136,9 @@ module Administrate
 
         def self.build_scope(scope, entry, dashboard, query, filters)
           scope = apply_includes(scope, dashboard)
-          scope = apply_search(scope, dashboard, query) if query.present?
+          scope, match = apply_search(scope, dashboard, query) if query.present?
           scope = apply_filters(scope, entry, dashboard, filters) if filters.present?
-          scope
+          [scope, match]
         end
 
         def self.apply_includes(scope, dashboard)
@@ -152,12 +156,19 @@ module Administrate
             dashboard_filter = dashboard_filters[name.to_s]
             scope =
               if dashboard_filter
-                dashboard_filter.arity == 1 ? dashboard_filter.call(scope) : dashboard_filter.call(scope, value)
+                apply_dashboard_filter(scope, name, dashboard_filter, value)
               else
                 scope.where(name.to_s => value)
               end
           end
           scope
+        end
+
+        def self.apply_dashboard_filter(scope, name, dashboard_filter, value)
+          return dashboard_filter.call(scope, value) unless dashboard_filter.arity == 1
+          raise InvalidArgumentError, format(TOGGLE_FILTER_ERROR, name:) unless [true, 'true'].include?(value)
+
+          dashboard_filter.call(scope)
         end
 
         def self.reject_hidden_query_filters!(dashboard, query)
@@ -171,9 +182,9 @@ module Administrate
         def self.apply_search(scope, dashboard, query)
           reject_hidden_query_filters!(dashboard, query)
           results = FastSearch.new(scope, dashboard, query).run
-          return results if results.exists?
+          return [results, 'exact'] if results.exists?
 
-          Administrate::Search.new(scope, dashboard, query).run
+          [Administrate::Search.new(scope, dashboard, query).run, 'fuzzy']
         end
 
         def self.apply_sort(scope, dashboard, sort, direction)

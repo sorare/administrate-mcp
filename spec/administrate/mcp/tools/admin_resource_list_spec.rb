@@ -76,6 +76,18 @@ RSpec.describe Administrate::MCP::Tools::AdminResourceList do
       it 'matches a wildcard' do
         expect(call(resource: 'widget', query: '*widget*')['meta']['total_count']).to eq(3)
       end
+
+      it 'says the match was exact when the query found rows as given' do
+        expect(call(resource: 'widget', query: Widget.first.slug)['meta']).to include('match' => 'exact')
+      end
+
+      it 'says the match was fuzzy when it found rows only by a partial match' do
+        expect(call(resource: 'widget', query: 'idget')['meta']).to include('match' => 'fuzzy', 'total_count' => 3)
+      end
+
+      it 'gives no match without a query' do
+        expect(call(resource: 'widget')['meta']).not_to have_key('match')
+      end
     end
 
     describe 'filters' do
@@ -83,6 +95,16 @@ RSpec.describe Administrate::MCP::Tools::AdminResourceList do
         Widget.first.update!(status: :published)
 
         expect(call(resource: 'widget', filters: { 'published' => true })['meta']['total_count']).to eq(1)
+      end
+
+      it 'refuses false for a filter that takes no value, rather than applying it' do
+        Widget.first.update!(status: :published)
+
+        result = described_class.call(server_context:, resource: 'widget', filters: { 'published' => false })
+
+        expect(result).to be_error
+        expect(result.content.first[:text])
+          .to eq(format(Administrate::MCP::Tools::AdminResourceList::TOGGLE_FILTER_ERROR, name: 'published'))
       end
 
       it 'applies a value dashboard filter' do

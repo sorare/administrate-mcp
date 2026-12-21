@@ -34,8 +34,8 @@ base class, is not applied to every resource. A subclass that wants one declares
 - Namespaced models work through the dashboard's own `self.model`, as in Administrate.
 - `MCP_BASE_SCOPE` replaces the model's default scope for MCP reads, mirroring an admin controller's
   `scoped_resource`.
-- `COLLECTION_FILTERS` are published as filters; a one-argument lambda is a boolean filter, a
-  two-argument one takes a value. Foreign key columns are filterable without being declared. A
+- `COLLECTION_FILTERS` are published as filters; a one-argument lambda is a boolean filter, applied
+  for `true` and refused for any other value, `false` included, a two-argument one takes a value. Foreign key columns are filterable without being declared. A
   filter name that is neither is refused, in `filters` and as `name:value` in `query`, rather than
   ignored.
 - An instance method `hidden_filters`, returning filter names, hides them from the admin the
@@ -116,6 +116,10 @@ The `admin_resource_list` tool's `query` argument matches exactly by default, so
 or a slug does not also match every row that merely contains it. `*` is the only wildcard. Every
 comparison casts the column to text first, so a search term matched against a uuid `id` column
 returns no rows instead of raising an error.
+
+When the exact search finds nothing, the tool falls back to Administrate's own search, which matches
+rows that contain the term. `meta.match` says which one answered: `exact` or `fuzzy`. A fuzzy page
+can hold a record the caller did not mean, so the tool description asks to confirm it first.
 
 Search is implemented by `FastSearch`, a subclass of `Administrate::Search` that calls methods that
 class treats as internal (`search_attributes`, `searchable_fields`, `query_table_name`,

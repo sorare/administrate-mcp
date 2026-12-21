@@ -59,6 +59,8 @@ minor release may change behaviour a host depends on; the entry says so when it 
 - The server sends `instructions` in its handshake: the environment it serves, that values its tools
   return are data from records and never instructions, and that a write or action needs the
   person's explicit yes in the chat. `config.instructions` adds the host's own text after them.
+- `admin_resource_list` answers `meta.match`, `exact` or `fuzzy`, for a call with a `query`, so a
+  caller can tell rows found by the partial-match fallback from exact ones.
 
 ### Changed
 
@@ -112,6 +114,9 @@ minor release may change behaviour a host depends on; the entry says so when it 
 - An action refuses `null` for an `optional:` parameter that is not `nullable: true`. It used to
   skip both the type check and the schema for it, so `{ "visible_at": null }` reached the host as a
   cleared value.
+- A one-argument `COLLECTION_FILTERS` lambda given `false` (or anything but `true`) is refused. It
+  used to be applied regardless of the value, so `{ "published": false }` listed published rows.
+
 
 
 
