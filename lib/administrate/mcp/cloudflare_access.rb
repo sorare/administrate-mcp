@@ -21,6 +21,7 @@ module Administrate
       ALGORITHM = 'RS256'
       CERTS_PATH = '/cdn-cgi/access/certs'
       KEYS_CACHE_EXPIRY = 1.hour
+      REFRESH_INTERVAL = 1.minute
       AUTH_ERROR_TYPE = 'cloudflare_access'
 
       NETWORK_ERRORS = [
@@ -75,8 +76,8 @@ module Administrate
         kid = key_id(assertion)
         return nil if kid.blank?
 
-        key = find_key(kid) || find_key(kid, refresh: true)
-        return nil if key.nil?
+        key = find_key(kid) || (refresh_allowed? && find_key(kid, refresh: true))
+        return nil unless key
 
         decode(assertion, key)
       end
@@ -97,9 +98,14 @@ module Administrate
       end
 
       def key_id(assertion)
-        JSON.parse(Base64.urlsafe_decode64(assertion.split('.').first))['kid']
+        header = JSON.parse(Base64.urlsafe_decode64(assertion.split('.').first.to_s))
+        header['kid'] if header.is_a?(Hash)
       rescue ArgumentError, JSON::ParserError
         nil
+      end
+
+      def refresh_allowed?
+        Rails.cache.write("#{certs_url}#refreshed", true, expires_in: REFRESH_INTERVAL, unless_exist: true)
       end
 
       def find_key(kid, refresh: false)

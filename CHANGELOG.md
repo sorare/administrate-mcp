@@ -36,6 +36,10 @@ minor release may change behaviour a host depends on; the entry says so when it 
   may have done part of its work and must be looked up before a new call, and passes the exception
   to `on_error`, with `error_id:` when the proc takes it. Errors of the engine
   (`Administrate::MCP::Error`) keep their message.
+- `CloudflareAccess` refetches the Access key set for an unknown key id at most once a minute
+  (through `Rails.cache`), so requests carrying made-up key ids no longer make the server call
+  Cloudflare once each. An assertion whose header decodes to JSON that is not an object is answered
+  401 instead of raising.
 
 ### Added
 

@@ -101,8 +101,9 @@ end
 ```
 
 It reads the `Cf-Access-Jwt-Assertion` header, verifies the RS256 signature against the JWKS at
-`<team_domain>/cdn-cgi/access/certs` (cached an hour, refetched once when a key id is unknown, which
-is what a key rotation looks like), and checks the issuer and audience. `find_admin` receives the
+`<team_domain>/cdn-cgi/access/certs` (cached an hour, refetched when a key id is unknown, which is
+what a key rotation looks like, at most once a minute so forged key ids cannot flood Cloudflare
+through the server), and checks the issuer and audience. `find_admin` receives the
 lowercased email and `scopes_for` the admin it returned; returning no admin raises
 `ExternalIdentityError` with `X-Auth-Error: cloudflare_access`.
 
