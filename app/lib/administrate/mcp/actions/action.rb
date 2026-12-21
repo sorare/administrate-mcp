@@ -135,10 +135,17 @@ module Administrate
 
         def type_errors(values)
           params.filter_map do |key, param|
+            next null_error(key, param) if values.key?(key) && values[key].nil?
             next if values[key].nil? || param[:type] == 'file' || of_type?(values[key], param)
 
             "#{key} must be #{type_description(param)}"
           end
+        end
+
+        def null_error(key, param)
+          return if param[:nullable] || param[:required]
+
+          "#{key} must be #{value_description(param)}, not null: leave it out to not set it"
         end
 
         def of_type?(value, param)

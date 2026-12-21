@@ -89,6 +89,10 @@ minor release may change behaviour a host depends on; the entry says so when it 
   does. That attribute is left out of `attributes_schema`; the others are described.
 - A dashboard declaring `uploads:` that names no attachment attribute raises `ConfigurationError`
   instead of `ArgumentError`, so the tool still answers the configuration message.
+- An action refuses `null` for an `optional:` parameter that is not `nullable: true`. It used to
+  skip both the type check and the schema for it, so `{ "visible_at": null }` reached the host as a
+  cleared value.
+
 
 
 

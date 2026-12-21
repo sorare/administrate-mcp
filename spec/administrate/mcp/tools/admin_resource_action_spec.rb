@@ -235,6 +235,18 @@ RSpec.describe Administrate::MCP::Tools::AdminResourceAction do
         .to eq('label: missing')
     end
 
+    it 'refuses null for an optional param that is not nullable, and publishes it without null' do
+      declare_action(GadgetDashboard, :schedule, ->(**) { true }) { param :visible_at, :string, optional: true }
+
+      actions = call_action(resource: 'gadget').structured_content[:actions]
+      listed = actions.find { |action| action[:name] == 'schedule' }
+      expect(listed.dig(:params, :properties, 'visible_at')).to eq(type: 'string')
+      expect(text_of(call_action(resource: 'gadget', action: 'schedule', id: gadget.id, params: { visible_at: nil })))
+        .to eq('visible_at must be a string, not null: leave it out to not set it')
+      expect(call_action(resource: 'gadget', action: 'schedule', id: gadget.id).structured_content)
+        .to include(status: 'preview')
+    end
+
     it 'refuses a schema: that redefines what param declares' do
       expect { declare_action(GadgetDashboard, :restock) { param :count, :integer, schema: { type: 'string' } } }
         .to raise_error(ArgumentError, /redefines type/)

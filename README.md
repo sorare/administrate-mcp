@@ -319,7 +319,7 @@ uses in the controller, as for a form.
 | --- | --- |
 | `description:` | Shown to the client in the action's schema |
 | `optional: true` | The parameter may be left out; parameters are required by default |
-| `nullable: true` | The parameter takes `null`: its schema type becomes `[type, "null"]`, and an `enum:` includes `null`. A `run` block receives `nil`, and a routed action's controller an empty value, as a form posts a cleared field. A nullable parameter that is not `optional:` must still be given, as a value or `null`. Not for `:file` |
+| `nullable: true` | The parameter takes `null`: its schema type becomes `[type, "null"]`, and an `enum:` includes `null`. A `run` block receives `nil`, and a routed action's controller an empty value, as a form posts a cleared field. A nullable parameter that is not `optional:` must still be given, as a value or `null`. Any other parameter refuses `null`, an `optional:` one included: leave it out instead. Not for `:file` |
 | `enum:` | The values the parameter accepts; any other is refused |
 | `items:` | The type of an array's elements: `items: :string`, or `items: { type: :string, enum: %w[a b] }`. `items: :file` takes several files |
 | `filename:` | For a `:file` parameter, the file name given to a file sent as plain text (`<param>.txt` by default) |
