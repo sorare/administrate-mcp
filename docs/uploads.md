@@ -166,6 +166,9 @@ an uploaded object to a fresh key before checking it. On S3 the copy is server s
 
 - The storage must be able to presign: `Shrine::Storage::S3` can, `FileSystem` and `Memory`
   cannot, and `uploads_prepare` answers with an error naming the storage.
+- On S3, grant the host's credentials `s3:ListBucket` on the bucket. Without it S3 answers 403, not 404, for a
+  file that was never sent: the engine reads that as not uploaded and logs a warning, so missing read access to
+  the files looks the same to the client.
 - The content type comes from the uploader's own metadata extraction, so load Shrine's
   `determine_mime_type` plugin. Without it the type is unknown and every upload is refused.
   Plugins such as `store_dimensions` add their metadata too.
