@@ -40,6 +40,9 @@ minor release may change behaviour a host depends on; the entry says so when it 
   (through `Rails.cache`), so requests carrying made-up key ids no longer make the server call
   Cloudflare once each. An assertion whose header decodes to JSON that is not an object is answered
   401 instead of raising.
+- An action finds a record by id or by its current FriendlyId slug only. It used to call
+  `friendly.find`, which follows slug history, so a former slug could run the action on the record
+  that once had it. The preview still names the record found, by id and name.
 
 ### Added
 

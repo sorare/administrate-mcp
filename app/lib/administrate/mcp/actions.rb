@@ -78,11 +78,9 @@ module Administrate
         end
 
         def friendly_find(scope, id)
-          return nil unless scope.respond_to?(:friendly)
+          return nil unless scope.klass.respond_to?(:friendly_id_config)
 
-          scope.friendly.find(id)
-        rescue ActiveRecord::RecordNotFound
-          nil
+          scope.find_by(scope.klass.friendly_id_config.query_field => id.to_s)
         end
       end
     end

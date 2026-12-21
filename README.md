@@ -456,7 +456,9 @@ end
 ### Actions with a `run` block
 
 The block receives `admin:` and `params:`, and `record:` for a member action, which the engine loads
-by id or slug from the resource's `MCP_BASE_SCOPE`, as the read tools do. `params` holds only the declared parameters, with their JSON types, file params as
+by id, or by its current FriendlyId slug, from the resource's `MCP_BASE_SCOPE`. Unlike the read
+tools, an action never follows slug history: a former slug that now belongs to nothing, or that
+another record took over, does not find the record that had it. `params` holds only the declared parameters, with their JSON types, file params as
 uploaded files and uploads resolved; read it with symbol or string keys. The block runs with the
 declaration as `self`, so call your services by their constant.
 

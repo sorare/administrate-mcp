@@ -97,6 +97,32 @@ RSpec.describe Administrate::MCP::Tools::AdminResourceAction do
   end
 
   describe 'the preview' do
+    describe 'a record named by its slug' do
+      around do |example|
+        renamed = create(:gadget, label: 'Knob')
+        Gadget.define_singleton_method(:friendly_id_config) { Struct.new(:query_field).new('label') }
+        former_slugs = Gadget.where(id: renamed.id)
+        former_slugs.define_singleton_method(:find) { |_slug| renamed }
+        Gadget.define_singleton_method(:friendly) { former_slugs }
+        example.run
+      ensure
+        Gadget.singleton_class.remove_method(:friendly_id_config, :friendly)
+      end
+
+      it 'finds the record whose current slug it is, with its id and name' do
+        response = call_action(resource: 'gadget', action: 'polish', id: gadget.label, params: { finish: 'matte' })
+
+        expect(response.structured_content[:record]).to eq(id: gadget.id, name: 'Dial')
+      end
+
+      it 'does not follow a former slug to the record that had it' do
+        response = call_action(resource: 'gadget', action: 'polish', id: 'Former', params: { finish: 'matte' })
+
+        expect(response).to be_error
+        expect(text_of(response)).to include('Former')
+      end
+    end
+
     it 'refuses a routed action whose policy has no predicate for it, at the preview and at the run' do
       Administrate::MCP.config.authorization = Class.new(Administrate::MCP::Authorization::Base) do
         def defines?(_admin, _target, action) = action != :scrap?
