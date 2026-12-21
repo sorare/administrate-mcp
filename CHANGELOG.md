@@ -32,6 +32,9 @@ minor release may change behaviour a host depends on; the entry says so when it 
   before running them.
 - `sidekiq_retries` answered `failed_at` and `retried_at` thousands of years ahead with Sidekiq 8, which stores them in
   milliseconds, and named the Active Job wrapper instead of the job.
+- `admin_resource_list` answered an internal error for a `sort` on an attribute that is not a column, such as an
+  association, a delegated method or a `json` column. It now refuses it and lists the attributes it can sort by:
+  columns, and the attributes a scope computes in its `select`.
 
 ## [0.12.0] - 2026-12-21
 
