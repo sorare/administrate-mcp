@@ -276,6 +276,38 @@ RSpec.describe Administrate::MCP::Tools::AdminResourceWrite do
   describe 'an update' do
     let(:article) { create(:article, title: 'Draft notes') }
 
+    it 'answers an alert on the show page with nothing changed as a failure, with the alert' do
+      allow_any_instance_of(Console::ArticlesController).to( # rubocop:disable RSpec/AnyInstance
+        receive(:update) do |controller|
+          alert = 'The service refused it.'
+          controller.redirect_to("/console/articles/#{controller.params[:id]}", alert:)
+        end
+      )
+      arguments = { id: article.id, attributes: { 'title' => 'Renamed' } }
+
+      response = call_tool(**arguments, preview_token: token_for(**arguments))
+
+      expect(response).to be_error
+      expect(text_of(response)).to start_with('The service refused it.')
+      expect(data_of(response)).to include(status: 'invalid', errors: include('The service refused it.'))
+      expect(article.reload.title).to eq('Draft notes')
+    end
+
+    it 'keeps an alert on the show page of a record that changed as a warning' do
+      allow_any_instance_of(Console::ArticlesController).to( # rubocop:disable RSpec/AnyInstance
+        receive(:update) do |controller|
+          Article.find(controller.params[:id]).update!(title: 'Renamed')
+          alert = 'Saved, but not indexed.'
+          controller.redirect_to("/console/articles/#{controller.params[:id]}", alert:)
+        end
+      )
+      arguments = { id: article.id, attributes: { 'title' => 'Renamed' } }
+
+      response = call_tool(**arguments, preview_token: token_for(**arguments))
+
+      expect(data_of(response)).to include(status: 'updated', warnings: ['Saved, but not indexed.'])
+    end
+
     it 'shows the records an association gains or loses as their ids' do
       kept, dropped, added = create_list(:widget, 3)
       article.widgets = [kept, dropped]

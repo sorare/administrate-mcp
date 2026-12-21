@@ -82,6 +82,11 @@ redirect with an alert at the preview.
 A write that fails with a 4xx, or with errors on the record, saved nothing, and its token can write
 again. Any other failure may have saved, so its token stays spent.
 
+An update whose controller redirects with an alert (`flash[:alert]` or `flash[:error]`) while the
+record's shown columns and association ids are unchanged is a failure, with the alert as its error,
+even when the redirect goes to the record's show page, as a controller does when a service object
+refuses the change. An alert on a record that did change stays a warning.
+
 Records are looked up in the dashboard's `MCP_BASE_SCOPE`, as the read tools look them up.
 
 Two updates of one record previewed separately can both pass the record check if they are written

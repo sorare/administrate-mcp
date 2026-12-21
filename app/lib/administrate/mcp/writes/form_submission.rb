@@ -18,7 +18,7 @@ module Administrate
       # response may have saved.
       class FormSubmission
         Outcome = Struct.new(:record, :status, :errors, :warnings, :changes, :unknown_attributes, :unsaved,
-                             :association_ids, keyword_init: true)
+                             :association_ids, :alerts, keyword_init: true)
         MISSING_PARAMETER_ERROR = 'The admin form always sends %<param>s: give it too'
         POLYMORPHIC_CLASS_ERROR = '%<name>s takes the GlobalID of a record of one of %<classes>s'
         CONSTRAINTS_ERROR = 'The route of this %<action>s does not accept the request the engine built: one of its ' \
@@ -118,7 +118,7 @@ module Administrate
 
           record = written_record(controller)
           Outcome.new(record:, status: controller.response.status, errors: [],
-                      warnings: written_warnings(controller, record))
+                      warnings: written_warnings(controller, record), alerts: alerts(controller))
         end
 
         private

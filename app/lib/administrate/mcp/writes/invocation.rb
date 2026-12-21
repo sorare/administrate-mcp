@@ -131,12 +131,19 @@ module Administrate
 
         def written(outcome, before)
           record = outcome.record&.reload
+          return invalid([*outcome.alerts, MAYBE_SAVED_ERROR], record) if refused_by_alert?(outcome, record, before)
+
           data = record ? written_data(record, before) : { status: 'created' }
           instruction = [
             (UNIDENTIFIED_RECORD_INSTRUCTION unless record),
             (WRITTEN_INSTRUCTION if outcome.warnings.present?)
           ].compact.join(' ')
           Result.new(data: data.merge(warnings: outcome.warnings.presence, instruction: instruction.presence).compact)
+        end
+
+        def refused_by_alert?(outcome, record, before)
+          before && record && outcome.alerts.present? &&
+            differences(before, record.attributes.merge(association_values(record))).empty?
         end
 
         def written_data(record, before)

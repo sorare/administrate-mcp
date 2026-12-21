@@ -51,6 +51,10 @@ minor release may change behaviour a host depends on; the entry says so when it 
 - `admin_resource_write` reads the controller's `resource_params` once per preview and once per
   write. A controller that changes `params` in place while reading them, such as one that parses a
   JSON field, raised on the second read, so its preview always failed and no token was issued.
+- An update whose controller redirects to the record with an alert and changes nothing, as a host
+  does when a service object refuses the change, is now a failure with the alert as its error. It
+  used to answer `status: "updated"` with the alert as a warning.
+
 
 ## [0.9.0] - 2026-12-21
 
