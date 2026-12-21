@@ -8,6 +8,12 @@ minor release may change behaviour a host depends on; the entry says so when it 
 
 ## [Unreleased]
 
+### Fixed
+
+- Naming an upload whose file was never sent answered an internal error on S3 when the credentials lack
+  `s3:ListBucket`, as S3 then answers 403 for a missing file. It now says the file has not been uploaded yet,
+  passes the error to `config.on_error` and logs a warning. See [Storage](docs/uploads.md#storage).
+
 ## [0.12.0] - 2026-12-21
 
 ### Changed
