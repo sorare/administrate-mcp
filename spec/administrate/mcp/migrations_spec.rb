@@ -15,14 +15,14 @@ RSpec.describe 'Migrations' do
       connection.execute('SET LOCAL search_path TO new_host')
       connection.create_table(:host_admins, id:)
       Dir[File.expand_path('../../../db/migrate/*.rb', __dir__)].each { |file| load file }
-      ActiveRecord::Migration.descendants.select do |klass|
-        klass.name&.start_with?('CreateAdministrate')
-      end.each do |migration|
-        migration.new.exec_migration(connection, :up)
-      end
+      engine_migrations.each { |migration| migration.new.exec_migration(connection, :up) }
       yield
       raise ActiveRecord::Rollback
     end
+  end
+
+  def engine_migrations
+    ActiveRecord::Migration.descendants.select { |klass| klass.name&.start_with?('CreateAdministrate') }
   end
 
   def admin_column_types(column = 'admin_id')
