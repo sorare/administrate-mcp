@@ -73,6 +73,8 @@ module Administrate
                     :has_many_field_classes,
                     :field_serializers
 
+      attr_writer :admin_foreign_key_type
+
       attr_reader :api_key_token_prefix, :uploads, :actions, :writes, :skill_paths
 
       def initialize
@@ -95,6 +97,7 @@ module Administrate
         @sign_in = nil
         @admin_class_name = 'Administrator'
         @admin_foreign_key = :admin_id
+        @admin_foreign_key_type = nil
         @authorization = default_authorization
         @default_required_roles = []
         @tool_paths = []
@@ -128,6 +131,14 @@ module Administrate
         @skipped_field_classes = SKIPPED_FIELD_CLASSES.dup
         @has_many_field_classes = HAS_MANY_FIELD_CLASSES.dup
         @field_serializers = FIELD_SERIALIZERS.dup
+      end
+
+      # The migrations give the admin column the type of the primary key it points at.
+      def admin_foreign_key_type
+        return @admin_foreign_key_type if @admin_foreign_key_type
+
+        admin_class = admin_class_name.constantize
+        admin_class.columns_hash.fetch(admin_class.primary_key).sql_type
       end
 
       # The prefix is what tells a bearer token apart from an OAuth token, so a blank one would send

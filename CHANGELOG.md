@@ -8,6 +8,17 @@ minor release may change behaviour a host depends on; the entry says so when it 
 
 ## [Unreleased]
 
+### Added
+
+- `config.admin_foreign_key_type` sets the type of the admin column the migrations create. Not set, it is the
+  type of the admin class's primary key.
+
+### Fixed
+
+- The migrations always created the admin column as a uuid, so an application whose admins have integer ids,
+  the Rails default, could not store an API key, an OAuth token, feedback or an upload. Tables that
+  already exist are not changed.
+
 ## [0.12.0] - 2026-12-21
 
 ### Changed

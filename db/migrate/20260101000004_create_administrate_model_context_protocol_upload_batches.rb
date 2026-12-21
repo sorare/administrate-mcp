@@ -3,9 +3,10 @@
 class CreateAdministrateModelContextProtocolUploadBatches < ActiveRecord::Migration[8.1]
   def change
     admin_foreign_key = Administrate::MCP.config.admin_foreign_key
+    admin_foreign_key_type = Administrate::MCP.config.admin_foreign_key_type
 
     create_table :administrate_mcp_upload_batches, id: :uuid, if_not_exists: true do |t|
-      t.uuid admin_foreign_key, null: false
+      t.column admin_foreign_key, admin_foreign_key_type, null: false
       t.datetime :expires_at, null: false
       t.jsonb :files, null: false, default: []
 
