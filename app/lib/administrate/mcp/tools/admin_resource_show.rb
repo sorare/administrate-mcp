@@ -105,11 +105,10 @@ module Administrate
         def self.batch_show(entry, dashboard, ids, resource, attributes:, expand:, admin:)
           reject_over_limit!('ids', ids.size, MAX_BATCH)
           columns = FieldSerializer.resolve_columns(dashboard, attributes)
-          scope = admin_scope(admin, entry)
+          records = find_records(admin_scope(admin, entry), entry, ids)
 
           rows =
-            ids.map do |single_id|
-              record = find_record(scope, entry, single_id)
+            ids.zip(records).map do |single_id, record|
               if record.nil? && !class_refused?(admin, entry)
                 { id: single_id, error: "#{resource.capitalize} not found" }
               elsif record.nil? || !authorized?(admin, record, :show?)
@@ -138,6 +137,11 @@ module Administrate
           true
         rescue StandardError
           false
+        end
+
+        def self.find_records(scope, entry, ids)
+          found = scope.where(id: ids).index_by { |record| record[:id].to_s }
+          ids.map { |id| found[id.to_s] || find_record(scope, entry, id) }
         end
 
         def self.find_record(scope, entry, id)
