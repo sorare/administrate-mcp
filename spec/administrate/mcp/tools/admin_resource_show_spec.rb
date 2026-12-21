@@ -54,6 +54,16 @@ RSpec.describe Administrate::MCP::Tools::AdminResourceShow do
         expect(call(resource: 'widget', id: widget.id)['id']).to eq(widget.id)
       end
 
+      it 'asks a predicate that reads the record about the record only' do
+        Administrate::MCP.config.authorization = Class.new(Administrate::MCP::Authorization::Base) do
+          def authorized?(_admin, target, action) = action != :show? || target.price.positive?
+        end.new
+
+        expect(call(resource: 'widget', id: widget.id, fields: %w[id])['id']).to eq(widget.id)
+        expect(described_class.call(server_context:, resource: 'widget', id: SecureRandom.uuid).content.first[:text])
+          .to include('not found for')
+      end
+
       it 'reports a record refused on show? as a row error in a batch' do
         Administrate::MCP.config.authorization = Class.new(Administrate::MCP::Authorization::Base) do
           def authorized?(_admin, target, _action) = !target.is_a?(Widget) || target.name != 'hidden'
@@ -65,6 +75,16 @@ RSpec.describe Administrate::MCP::Tools::AdminResourceShow do
         expect(rows.first.last).to eq(widget.id)
         expect(rows.last).to include('id' => other.id, 'error' => include('not authorized'))
       end
+    end
+
+    it 'does not tell an admin refused on the resource which ids of a batch exist' do
+      Administrate::MCP.config.authorization = Class.new(Administrate::MCP::Authorization::Base) do
+        def authorized?(_admin, _target, action) = action != :show?
+      end.new
+
+      rows = call(resource: 'widget', id: [widget.id, SecureRandom.uuid], fields: %w[id])['rows']
+
+      expect(rows.pluck('error')).to all(eq('You are not authorized to show this widget'))
     end
 
     describe 'associated records the admin may not read' do

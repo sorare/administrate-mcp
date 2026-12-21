@@ -3,14 +3,12 @@
 module Administrate
   module MCP
     module Tools
-      # Shows a single admin resource by ID or slug using its Administrate dashboard definition.
+      # Shows a single admin resource by ID or slug using its Administrate dashboard definition. The
+      # `show?` of a policy may read the record, so it is asked about the record found, and about
+      # the class only when there is none.
       class AdminResourceShow < AdminDashboardTool
         MAX_BATCH = 10
         MAX_EXPAND = 2
-
-        def self.policy_action
-          :show?
-        end
 
         tool_name 'admin_resource_show'
         description 'Show admin resource(s) by ID or slug. ' \
@@ -84,7 +82,7 @@ module Administrate
           end
 
           record = find_record(admin_scope(admin, entry), entry, id)
-          return error_response("#{resource.capitalize} not found for: #{id}") unless record
+          return missing_response(admin, entry, resource, id) unless record
 
           authorize_resource!(admin, record, :show?)
 
@@ -105,9 +103,9 @@ module Administrate
           rows =
             ids.map do |single_id|
               record = find_record(scope, entry, single_id)
-              if record.nil?
+              if record.nil? && !class_refused?(admin, entry)
                 { id: single_id, error: "#{resource.capitalize} not found" }
-              elsif !authorized?(admin, record, :show?)
+              elsif record.nil? || !authorized?(admin, record, :show?)
                 { id: single_id, error: "You are not authorized to show this #{resource}" }
               else
                 [FieldSerializer.admin_url_for(record)] +
@@ -119,6 +117,20 @@ module Administrate
             { columns: %w[url] + columns.map(&:to_s), rows: },
             meta: ToolViews::FieldHints.meta(entry, dashboard, columns, admin:)
           )
+        end
+
+        def self.missing_response(admin, entry, resource, id)
+          authorize_resource!(admin, entry.model_class, :show?) if class_refused?(admin, entry)
+          error_response("#{resource.capitalize} not found for: #{id}")
+        end
+
+        def self.class_refused?(admin, entry)
+          authorize_resource!(admin, entry.model_class, :show?)
+          false
+        rescue ResourceForbiddenError
+          true
+        rescue StandardError
+          false
         end
 
         def self.find_record(scope, entry, id)

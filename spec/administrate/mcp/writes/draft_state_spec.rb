@@ -27,6 +27,14 @@ RSpec.describe Administrate::MCP::Writes::DraftState do
     end
   end
 
+  describe '.sets_live_date?' do
+    it 'tells a configured date that is set, and not one that is cleared' do
+      expect(described_class.sets_live_date?('published_at' => [nil, Time.current])).to be(true)
+      expect(described_class.sets_live_date?('published_at' => [Time.current, nil])).to be(false)
+      expect(described_class.sets_live_date?('title' => %w[Before After])).to be(false)
+    end
+  end
+
   describe '.goes_live?' do
     it 'tells a state that leaves its draft value' do
       expect(described_class.goes_live?(Article, 'status' => %w[draft published])).to be(true)

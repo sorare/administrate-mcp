@@ -225,8 +225,9 @@ end
 
 `Authorization::Permissive` grants every action to every authenticated admin. `Authorization::Pundit`
 runs the policy for the resource exactly as the Administrate UI does: `index?` to list, `show?` to
-read, and the action's own predicate for a write action. `show?` is checked on the model class to
-reach the resource and then on each record read. Every record the tools list, read, act on or write
+read, and the action's own predicate for a write action. `show?` is checked on each
+record read, and on the model class only when no record is found: an admin it denies gets the same
+refusal whether or not the record exists. A `show?` that needs a record to answer is not asked. Every record the tools list, read, act on or write
 is looked up in the policy's `Scope` (`resolve`, as Administrate's `scoped_resource`), within the
 dashboard's `MCP_BASE_SCOPE`; a policy without a `Scope` leaves the relation as it is.
 

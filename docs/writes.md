@@ -70,13 +70,19 @@ limits) does not see them.
   environments (`config.actions.environment`).
 - The authorization adapter decides `create?` (against a new instance) or `update?` (against the
   record) when it defines that predicate, as for routed actions. The controller authorizes again.
-- An attribute the form does not permit is refused rather than dropped.
+- An attribute the form does not permit is refused rather than dropped, and so is one the controller
+  drops. A controller may post an attribute of its form to the model under another name: the attribute is
+  accepted when the record's reader of the same name holds the value given, in the same format (a time or
+  a decimal written another way is refused).
 - An update that changes nothing is refused.
 - A record that can wait in a draft state is created in it: a boolean column named in
   `config.writes.live_flags` (`active enabled published live`) must be false, and an enum or AASM
   state with a value in `config.writes.draft_states` (`draft unpublished inactive pending created`)
-  must hold one, when the form sets that column. Going live is an update of its own, whose preview
+  must hold one, when the new form sets that column. When the controller posts an attribute under another
+  name, the columns the create changes from their database default are checked too. Going live is an update of its own, whose preview
   says so.
+- A create or an update that sets a date column named in `config.writes.live_dates` (`publish_at
+  published_at`) is accepted, and its preview asks to say when the record goes live.
 
 - A `Polymorphic` field takes the GlobalID of a record of one of its `classes`.
 - An attachment (a field serialized as `:attachment`, such as `Administrate::Field::Shrine`) takes
@@ -106,18 +112,24 @@ that assigns roles.
 
 ## What the answers show
 
-`read_back` and `changes` list the columns behind the dashboard's `ATTRIBUTE_TYPES` (a
-`belongs_to` shows its foreign key, and its type column when polymorphic), except `id` and
-timestamps. Other columns are never shown. A `belongs_to` foreign key is shown as
-`{ id, name }`, with `type` too when polymorphic, so the person confirming sees which record it
-points to: `name` is the `display_resource` of the linked model's dashboard. The record is looked
-up once, by the key the association declares, in that resource's `MCP_BASE_SCOPE` and the admin's authorization scope. The bare id is
-shown instead when the linked model has no dashboard, the admin cannot list that resource
-(`index?`) or show that record (`show?`), no such record is found, or `display_resource` raises. An association the form sets through ids (`HasMany`,
-such as `tag_ids`) is shown as the sorted ids before and after. Nested attributes are not shown. A
-column in `MCP_SKIPPED_ATTRIBUTES` (with the foreign key or the ids of an association), a field of a skipped class (`Administrate::Field::Password` by
-default) or an encrypted attribute is shown as `[FILTERED]`, and is filtered from the arguments the
-`on_tool_call` hook receives. A time is shown in each zone of
+`read_back` and `changes` list the columns behind the dashboard's `ATTRIBUTE_TYPES` (a `belongs_to`
+shows its foreign key, and its type column when polymorphic), except `id` and timestamps. An
+attribute the call sets that is not one of these columns, such as a `store_accessor`, a rich text or
+another virtual attribute, is read through the record's reader of that name, before and after, and
+shown with them. When the record has no such reader, or its reader answers anything but plain data
+(such as a record), writes to the database or does not follow the value given, the attribute is listed under `not_read_back`, as given, and the instruction
+asks to say its effect could not be checked. No other column or attribute is shown. A `belongs_to`
+foreign key is shown as `{ id, name }`, with `type` too when polymorphic, so the person confirming
+sees which record it points to: `name` is the `display_resource` of the linked model's dashboard.
+The record is looked up once, by the key the association declares, in that resource's
+`MCP_BASE_SCOPE` and the admin's authorization scope. The bare id is shown instead when the linked
+model has no dashboard, the admin cannot list that resource (`index?`) or show that record
+(`show?`), no such record is found, or `display_resource` raises. An association the form sets
+through ids (`HasMany`, such as `tag_ids`) is shown as the sorted ids before and after. Nested
+attributes are listed under `not_read_back`. An attribute in `MCP_SKIPPED_ATTRIBUTES` (with the
+foreign key or the ids of an association), a field of a skipped class
+(`Administrate::Field::Password` by default) or an encrypted attribute is shown as `[FILTERED]`, and
+is filtered from the arguments the `on_tool_call` hook receives. A time is shown in each zone of
 `config.writes.time_zones` (`{ 'utc' => 'UTC' }` by default). An attachment the call sets from an
 upload is shown by the `filename`, `size` and `mime_type` of its file, never its content.
 
