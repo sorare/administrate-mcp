@@ -10,7 +10,7 @@ module Administrate
       # Metadata comes from the uploader's own extraction, so the host's `determine_mime_type` and
       # `store_dimensions` plugins apply, and runs only once the size is known to be acceptable.
       # S3 answers 403 for a missing file when the credentials lack `s3:ListBucket`, so a refused
-      # lookup is logged and read as a file that was not uploaded.
+      # lookup is reported and read as a file that was not uploaded.
       class ShrineStorage
         Upload = Data.define(:mime_type, :size, :value)
 
@@ -56,8 +56,9 @@ module Administrate
         rescue StandardError => e
           raise unless s3_forbidden?(e)
 
+          BaseTool.report_error(e)
           Rails.logger.warn("[administrate-mcp] S3 refused to look up upload #{file.id}: read as not uploaded. " \
-                            'Grant s3:ListBucket on the bucket for S3 to answer that a file is missing.')
+                            'Check s3:GetObject; without s3:ListBucket, S3 also refuses a missing file.')
           false
         end
 

@@ -171,12 +171,15 @@ RSpec.describe Administrate::MCP::Uploads do
       expect { resolve }.to raise_error(Administrate::MCP::InvalidArgumentError, /has not been uploaded yet/)
     end
 
-    it 'reports a file that was never uploaded when S3 refuses the lookup, and logs it' do
+    it 'reports a file that was never uploaded when S3 refuses the lookup, and reports it' do
+      reported = []
+      Administrate::MCP.config.on_error = ->(error) { reported << error }
       allow(Rails.logger).to receive(:warn)
       cache_storage.client.stub_responses(:head_object, { status_code: 403, headers: {}, body: '' })
 
       expect { resolve }.to raise_error(Administrate::MCP::InvalidArgumentError, /has not been uploaded yet/)
-      expect(Rails.logger).to have_received(:warn).with(/S3 refused to look up upload #{upload_id}.*s3:ListBucket/)
+      expect(Rails.logger).to have_received(:warn).with(/look up upload #{upload_id}.*s3:GetObject.*s3:ListBucket/)
+      expect(reported).to contain_exactly(an_instance_of(Aws::S3::Errors::Forbidden))
     end
 
     it 'lets any other storage error through' do
