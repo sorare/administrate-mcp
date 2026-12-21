@@ -20,6 +20,24 @@ RSpec.describe 'the Sidekiq tools' do
 
       expect(data).to eq('total_size' => 2, 'entries' => [])
     end
+
+    {
+      'the milliseconds Sidekiq 8 stores' => 1_767_268_800_000,
+      'the fractional seconds earlier versions store' => 1_767_268_800.25
+    }.each do |format, timestamp|
+      it "names the job behind the Active Job wrapper and reads #{format}" do
+        item = { 'class' => 'Sidekiq::ActiveJob::Wrapper', 'wrapped' => 'SyncWidgetJob', 'queue' => 'default',
+                 'jid' => 'abc', 'failed_at' => timestamp, 'retried_at' => timestamp }
+        entry = Sidekiq::SortedEntry.new(retry_set, 1_767_268_860, item.to_json)
+        allow(retry_set).to receive(:first).and_return([entry])
+
+        data = JSON.parse(described_class.call(include_entries: true, server_context:).content.first[:text])
+
+        expect(data['entries'].first).to include(
+          'class' => 'SyncWidgetJob', 'failed_at' => '2026-01-01T12:00:00Z', 'retried_at' => '2026-01-01T12:00:00Z'
+        )
+      end
+    end
   end
 
   describe Administrate::MCP::Tools::SidekiqStats do
