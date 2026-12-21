@@ -36,6 +36,9 @@ module Administrate
         WRITTEN_INSTRUCTION = 'Show every warning to the user.'
         UNIDENTIFIED_RECORD_INSTRUCTION = 'The admin saved it without showing which record it created: find it ' \
                                           'with admin_resource_list before anything else, and never create it again.'
+        PARTIAL_SCHEMA_INSTRUCTION = 'attributes_schema describes only the attributes in error, or those given when ' \
+                                     'no error names one; attributes names every attribute the admin form sets. Call ' \
+                                     'the tool with attributes: {} to get the schema of all of them.'
         MAYBE_SAVED_ERROR = 'The admin may have saved it anyway, so this preview_token is spent: look the record up ' \
                             'before previewing this write again'
         TIMESTAMPS = %w[id created_at updated_at].freeze
@@ -190,15 +193,25 @@ module Administrate
         end
 
         def invalid(errors, record = nil)
-          Result.new(
-            error: errors.join("\n"),
-            data: {
-              status: 'invalid',
-              errors:,
-              attributes_schema: FormSchema.for(@resource.dashboard, record || @record || @resource.model_class.new,
-                                                @attributes)
-            }
-          )
+          schema_record = record || @record || @resource.model_class.new
+          return invalid_data(errors, FormSchema.for(@resource.dashboard, schema_record)) if @attributes.empty?
+
+          names = FormSchema.attribute_names(@resource.dashboard, schema_record)
+          schema = FormSchema.for(@resource.dashboard, schema_record, @attributes,
+                                  only: names_in_error(record, names))
+          invalid_data(errors, schema, attributes: names, instruction: PARTIAL_SCHEMA_INSTRUCTION)
+        end
+
+        def invalid_data(errors, schema, **details)
+          Result.new(error: errors.join("\n"),
+                     data: { status: 'invalid', errors:, **details, attributes_schema: schema })
+        end
+
+        def names_in_error(record, names)
+          in_error = Array(record&.errors&.attribute_names).flat_map do |attribute|
+            [attribute.to_s, "#{attribute}_id", "#{attribute.to_s.singularize}_ids"]
+          end
+          (in_error & names).presence || (@attributes.keys & names)
         end
 
         def changes(changes)

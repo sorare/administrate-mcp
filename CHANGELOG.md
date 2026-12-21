@@ -36,6 +36,8 @@ minor release may change behaviour a host depends on; the entry says so when it 
 
 - `scope(admin, relation)` on authorization adapters, inherited from `Authorization::Base` (the
   relation unchanged). A custom adapter overrides it to restrict the records an admin reaches.
+- `config.writes.max_enum_values` (off by default) and `config.writes.enum_note`: an enum of
+  `attributes_schema` with more values becomes a string described by the note.
 
 ### Changed
 
@@ -45,6 +47,14 @@ minor release may change behaviour a host depends on; the entry says so when it 
   `allowed_reason`. It used to be listed as `allowed: null` and left to its controller, which for a
   custom route often checks nothing. Define the predicate on the policy, or point the declaration at
   the predicate that decides it with `predicate:`.
+- **Behaviour change:** a refused `admin_resource_write` answers `attributes`, the names of every
+  attribute the form posts, and an `attributes_schema` limited to the attributes the errors name, or
+  to those given when no error names one, with an `instruction` saying so. A call with
+  `attributes: {}` still answers the schema of every attribute. A full schema with large JSON fields
+  could weigh hundreds of kilobytes on every refusal.
+- `attributes_schema` writes the `definitions` or `$defs` several registered field schemas share
+  once, at its root, and turns a kept enum's JSON Editor `options.enum_titles` into a `oneOf` of
+  `const` and `title`.
 
 ### Fixed
 

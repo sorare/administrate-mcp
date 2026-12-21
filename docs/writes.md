@@ -28,7 +28,9 @@ themselves.
    `update` replaced by "build the record, authorize it, validate it", inside a database transaction
    it rolls back. It answers the record the form would create (`read_back`) or the changes an update
    would make (`changes`, each with `before` and `after`), and a `preview_token`. A refusal answers
-   `errors` and `attributes_schema`, the JSON schema of the attributes the form posts.
+   `errors`, `attributes`, the names of every attribute the form posts, and `attributes_schema`,
+   the JSON schema of the attributes the errors name, or of the attributes given when no error names
+   one. A call with `attributes: {}` answers the schema of every attribute the form posts.
 2. With that token and the exact same arguments: the controller's real `create` or `update` runs.
 
 A token is signed for the admin, the resource, the arguments and, for an update, the record's stored
@@ -125,4 +127,20 @@ A field whose `permitted_attribute` is a hash of keys (one input per key, such a
 locale) posts a hash. It is described as an array unless its class registers a schema.
 
 A registered schema is narrowed to the `oneOf` variant the given value picks, and the parts it
-repeats are written once under `$defs`.
+repeats are written once under `$defs`. When several attributes carry `definitions` or `$defs`
+that agree, they are written once at the root of `attributes_schema`.
+
+The host's schema proc is where to drop what only an editor reads, such as JSON Editor `options`.
+The engine keeps a kept enum's `options.enum_titles` as a `oneOf` of `const` and `title`.
+
+Long enums can weigh more than the rest of the schema. `config.writes.max_enum_values` (off by
+default) replaces an enum with more values than that, in a select or a registered schema, by a
+string whose description ends with `config.writes.enum_note`, formatted with `count`:
+
+```ruby
+c.writes.max_enum_values = 50
+c.writes.enum_note = 'One of %<count>d values: list them with admin_resource_list on the matching resource.'
+```
+
+The default note, `One of %<count>d values, not listed here.`, says nothing of how the value is
+checked: point it to where a caller can look the values up.

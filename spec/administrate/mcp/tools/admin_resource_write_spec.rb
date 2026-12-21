@@ -124,11 +124,31 @@ RSpec.describe Administrate::MCP::Tools::AdminResourceWrite do
       end
     end
 
-    it 'answers the errors of the admin with the attributes of its form' do
+    it 'answers the errors of the admin with the schema of the attributes in error and every attribute name' do
       response = call_tool(attributes: { 'body' => 'No title' })
 
       expect(response).to be_error
-      expect(data_of(response)).to include(status: 'invalid', errors: ["Title can't be blank"])
+      expect(data_of(response)).to include(
+        status: 'invalid',
+        errors: ["Title can't be blank"],
+        attributes: %w[title body status metadata published_at author_id subject internal_note passcode widget_ids
+                       subtitle],
+        attributes_schema: { type: 'object', additionalProperties: false,
+                             properties: { 'title' => { type: 'string' } } },
+        instruction: Administrate::MCP::Writes::Invocation::PARTIAL_SCHEMA_INSTRUCTION
+      )
+    end
+
+    it 'answers the schema of the given attributes when no error names one' do
+      response = call_tool(admin: create(:admin, role: 'restricted'), attributes:)
+
+      expect(data_of(response)[:attributes_schema][:properties].keys).to contain_exactly('title', 'body', 'metadata')
+    end
+
+    it 'answers the schema of every attribute of the form when given none' do
+      response = call_tool(attributes: {})
+
+      expect(data_of(response)).to include(errors: [Administrate::MCP::Writes::Invocation::NO_ATTRIBUTES_ERROR])
       expect(data_of(response)[:attributes_schema]).to eq(
         type: 'object',
         additionalProperties: false,
@@ -146,13 +166,7 @@ RSpec.describe Administrate::MCP::Tools::AdminResourceWrite do
           'subtitle' => TranslationsField::SCHEMA
         }
       )
-    end
-
-    it 'answers the attributes of the form when given none' do
-      response = call_tool(attributes: {})
-
-      expect(data_of(response)).to include(errors: [Administrate::MCP::Writes::Invocation::NO_ATTRIBUTES_ERROR])
-      expect(data_of(response)[:attributes_schema][:properties]).to include('title', 'metadata')
+      expect(data_of(response)).not_to have_key(:instruction)
     end
 
     it 'refuses an attribute the admin form does not set' do
