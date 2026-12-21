@@ -49,6 +49,9 @@ different name, for example a live credentials table called `administrator_id`, 
 column is not something you want to do. The association is still called `admin` everywhere the
 engine's API uses it; only the column it reads and writes changes.
 
+The migrations give that column the type of the admin class's primary key. Set `admin_foreign_key_type`,
+for example to `'bigint'`, when the admin class cannot be loaded while they run.
+
 `report_mcp_improvement` gives users of the MCP server a way to flag what the server got wrong; the
 gem's job stops at reporting that signal to `on_feedback`. Storing what it reports, showing it in a
 dashboard and cleaning up old rows is an opinion about how a host wants to handle the signal, not
@@ -100,6 +103,7 @@ class Configuration
                 :sign_in,
                 :admin_class_name,
                 :admin_foreign_key,
+                :admin_foreign_key_type,
                 :authorization,
                 :default_required_roles,
                 :tool_paths,
@@ -136,6 +140,7 @@ class Configuration
     @sign_in = nil
     @admin_class_name = 'Administrator'
     @admin_foreign_key = :admin_id
+    @admin_foreign_key_type = nil
     @authorization = default_authorization
     @default_required_roles = []
     @tool_paths = []
@@ -194,6 +199,7 @@ end
 | `sign_in`                   | `nil` (renders 401)                | Proc taking the OAuth controller, sending an anonymous visitor to sign in                                                                                                        |
 | `admin_class_name`          | `'Administrator'`                  | Class the admin foreign key column points at                                                                                                                                     |
 | `admin_foreign_key`         | `:admin_id`                        | Column on the engine's own tables that stores the owning admin's id. The association is still called `admin`; only the column name changes                                       |
+| `admin_foreign_key_type`    | type of the admin primary key      | Column type the migrations give `admin_foreign_key`, such as `'bigint'` or `'uuid'`. Read from `admin_class_name` when not set                                                   |
 | `authorization`             | Pundit if defined, else Permissive | Adapter: `authorize!`, `authorized?`, `authorize_roles!`                                                                                                                         |
 | `default_required_roles`    | `[]`                               | Roles a tool requires unless it declares its own                                                                                                                                 |
 | `tool_paths`                | `[]`                               | Directories scanned for extra `BaseTool` subclasses                                                                                                                              |
