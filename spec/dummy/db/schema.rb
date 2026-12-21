@@ -21,6 +21,28 @@ ActiveRecord::Schema[8.1].define(version: 0) do
     t.timestamps
   end
 
+  create_table :articles, id: :uuid, force: :cascade do |t|
+    t.uuid :author_id
+    t.string :title, null: false
+    t.text :body
+    t.integer :status, null: false, default: 0
+    t.jsonb :metadata
+    t.datetime :published_at
+    t.string :internal_note
+    t.string :passcode
+    t.string :subject_type
+    t.uuid :subject_id
+    t.string :edit_token
+    t.jsonb :subtitle
+    t.boolean :live, null: false, default: true
+    t.timestamps
+  end
+
+  create_table :article_widgets, id: :uuid, force: :cascade do |t|
+    t.uuid :article_id, null: false
+    t.uuid :widget_id, null: false
+  end
+
   create_table :gadgets, id: :uuid, force: :cascade do |t|
     t.uuid :widget_id, null: false
     t.string :label, null: false

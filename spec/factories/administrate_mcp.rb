@@ -18,6 +18,11 @@ FactoryBot.define do
     price { 100 }
   end
 
+  factory :article do
+    sequence(:title) { |n| "Article #{n}" }
+    status { :draft }
+  end
+
   factory :gadget do
     widget
     sequence(:label) { |n| "Gadget #{n}" }

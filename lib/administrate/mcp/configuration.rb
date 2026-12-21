@@ -7,6 +7,7 @@ require 'administrate/mcp/authorization/permissive'
 require 'administrate/mcp/authorization/pundit'
 require 'administrate/mcp/uploads_configuration'
 require 'administrate/mcp/actions_configuration'
+require 'administrate/mcp/writes_configuration'
 
 module Administrate
   module MCP
@@ -70,7 +71,7 @@ module Administrate
                     :has_many_field_classes,
                     :field_serializers
 
-      attr_reader :api_key_token_prefix, :uploads, :actions, :skill_paths
+      attr_reader :api_key_token_prefix, :uploads, :actions, :writes, :skill_paths
 
       def initialize
         assign_identity
@@ -117,6 +118,7 @@ module Administrate
       end
 
       def assign_fields
+        @writes = WritesConfiguration.new
         @admin_route_namespace = :admin
         @admin_url_options = {}
         @skipped_field_classes = SKIPPED_FIELD_CLASSES.dup

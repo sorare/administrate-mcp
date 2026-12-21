@@ -24,6 +24,7 @@ Rails.application.routes.draw do
         post :seal, constraints: ->(request) { request.remote_ip == '10.0.0.1' }
       end
     end
+    resources :articles, only: %i[show create update]
     resources :widgets, only: [] do
       collection do
         post :import
@@ -36,6 +37,7 @@ Rails.application.routes.draw do
   end
 
   namespace :admin do
+    resources :articles, only: %i[index show]
     resources :widgets, only: %i[index show]
     resources :gadgets, only: %i[index show]
     resources :admins, only: %i[index show]
