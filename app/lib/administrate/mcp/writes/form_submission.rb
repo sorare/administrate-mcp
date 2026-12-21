@@ -24,6 +24,7 @@ module Administrate
         CONSTRAINTS_ERROR = 'The route of this %<action>s does not accept the request the engine built: one of its ' \
                             'constraints refuses it, so nothing was written. Check config.actions.host and ' \
                             'config.actions.sign_in'
+        INVALID_OPTION_ERROR = '%<name>s must be one of %<options>s'
         PREVIEW_WRITE_ERROR = 'The admin %<action>s of this resource writes to the database before it saves, in a ' \
                               'before_action, an attribute setter or a validation, so it cannot be previewed. ' \
                               'Nothing was written'
@@ -109,6 +110,11 @@ module Administrate
           Outcome.new(errors: [format(PREVIEW_WRITE_ERROR, action:)], unsaved: true)
         rescue ActionController::ParameterMissing => e
           Outcome.new(errors: [format(MISSING_PARAMETER_ERROR, param: e.param)], unsaved: true)
+        rescue ArgumentError
+          errors = invalid_option_errors
+          raise if errors.empty?
+
+          Outcome.new(errors:, unsaved: true)
         end
 
         def submit
@@ -145,6 +151,15 @@ module Administrate
           raise ResourceForbiddenError, forbidden_message if FORBIDDEN_STATUSES.include?(controller.response.status)
         rescue Administrate::NotAuthorizedError
           raise ResourceForbiddenError, forbidden_message
+        end
+
+        def invalid_option_errors
+          @resource.model_class.defined_enums.slice(*@attributes.keys).filter_map do |name, options|
+            value = @attributes[name]
+            next if value.blank? || options.key?(value) || options.value?(value)
+
+            format(INVALID_OPTION_ERROR, name:, options: options.keys.join(', '))
+          end
         end
 
         def forbidden_message
