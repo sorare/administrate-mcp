@@ -32,6 +32,15 @@ minor release may change behaviour a host depends on; the entry says so when it 
 - `scope(admin, relation)` on authorization adapters, inherited from `Authorization::Base` (the
   relation unchanged). A custom adapter overrides it to restrict the records an admin reaches.
 
+### Changed
+
+- **Behaviour change:** a routed action whose predicate the authorization adapter cannot decide (with
+  `Authorization::Pundit`, a policy that does not define it) is refused at the preview and at the
+  run, with a message naming the predicate, and listed as `allowed: false` with an
+  `allowed_reason`. It used to be listed as `allowed: null` and left to its controller, which for a
+  custom route often checks nothing. Define the predicate on the policy, or point the declaration at
+  the predicate that decides it with `predicate:`.
+
 ## [0.9.0] - 2026-12-21
 
 ### Added

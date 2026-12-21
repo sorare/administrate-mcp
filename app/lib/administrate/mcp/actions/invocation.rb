@@ -19,10 +19,20 @@ module Administrate
         NO_ID_ERROR = '%<action>s runs on the whole %<resource>s, not on one record: leave id out'
         FAILED_ERROR = 'The action reported a failure: %<messages>s. It may have done part of its work, so this ' \
                        'preview_token is spent: look the record up before previewing it again'
+        UNDECIDED_ERROR = 'The authorization adapter does not decide %<predicate>s for %<target>s: its policy ' \
+                          'defines no %<predicate>s, so the MCP does not run this action. Define %<predicate>s on ' \
+                          'the policy, or name the predicate that decides it with predicate: on the mcp_action'
         STATUS_ERROR = 'The admin answered HTTP %<status>s to %<action>s. It may have done part of its work before ' \
                        'answering, so this preview_token is spent: look the record up before previewing it again'
 
         Result = Struct.new(:data, :error, keyword_init: true)
+
+        def self.refusal(action, target, undecided:)
+          target_name = target.is_a?(Class) ? target.name : target.class.name
+          return Authorization::Base.denial_message(action.predicate, target_name) unless undecided
+
+          format(UNDECIDED_ERROR, predicate: action.predicate, target: target_name)
+        end
 
         def initialize(action:, admin:, params:, record: nil, preview_token: nil)
           @action = action
@@ -53,19 +63,17 @@ module Administrate
         def authorize!
           target = @action.authorization_target(@record)
           return authorize_run!(target) unless @action.routed?
-          return unless @action.allowed_for(@admin, @record) == false
 
-          raise ResourceForbiddenError, Authorization::Base.denial_message(@action.predicate, target_name(target))
+          allowed = @action.allowed_for(@admin, @record)
+          return if allowed
+
+          raise ResourceForbiddenError, self.class.refusal(@action, target, undecided: allowed.nil?)
         end
 
         def authorize_run!(target)
           Administrate::MCP.config.authorization.authorize!(@admin, target, @action.predicate)
         rescue UnauthorizedError => e
           raise ResourceForbiddenError, e.message
-        end
-
-        def target_name(target)
-          target.is_a?(Class) ? target.name : target.class.name
         end
 
         def preview

@@ -49,14 +49,15 @@ RSpec.describe Administrate::MCP::Tools::AdminResourceAction do
         .to eq('relabel' => false, 'polish' => true, 'scrap' => true, 'lock' => true, 'seal' => true)
     end
 
-    it 'leaves allowed unknown for a routed action whose policy has no predicate for it' do
+    it 'lists a routed action whose policy has no predicate for it as not allowed, and says why' do
       Administrate::MCP.config.authorization = Class.new(Administrate::MCP::Authorization::Base) do
         def defines?(_admin, _target, action) = action != :scrap?
       end.new
 
       actions = call_action(resource: 'gadget').structured_content[:actions]
 
-      expect(actions.find { |action| action[:name] == 'scrap' }).to include(allowed: nil)
+      expect(actions.find { |action| action[:name] == 'scrap' })
+        .to include(allowed: false, allowed_reason: include('defines no scrap?'))
     end
 
     describe 'a member action whose predicate reads the record' do
@@ -96,6 +97,23 @@ RSpec.describe Administrate::MCP::Tools::AdminResourceAction do
   end
 
   describe 'the preview' do
+    it 'refuses a routed action whose policy has no predicate for it, at the preview and at the run' do
+      Administrate::MCP.config.authorization = Class.new(Administrate::MCP::Authorization::Base) do
+        def defines?(_admin, _target, action) = action != :scrap?
+      end.new
+      arguments = { resource: 'gadget', action: 'scrap', id: gadget.id }
+
+      preview = call_action(**arguments)
+      run = call_action(**arguments, preview_token: 'anything')
+
+      expect(preview).to be_error
+      expect(text_of(preview)).to eq(
+        format(Administrate::MCP::Actions::Invocation::UNDECIDED_ERROR, predicate: 'scrap?', target: 'Gadget')
+      )
+      expect(text_of(run)).to eq(text_of(preview))
+      expect(gadget.reload).to be_persisted
+    end
+
     it 'does not find a record outside the scope the authorization adapter gives the admin' do
       Administrate::MCP.config.authorization = Class.new(Administrate::MCP::Authorization::Base) do
         def scope(_admin, relation) = relation.none

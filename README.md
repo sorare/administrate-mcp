@@ -334,8 +334,8 @@ and `preview_token`.
 
 1. **List.** Without `action`, the tool lists the resource's actions: name, description, whether it
    runs on one record or on the resource, `reversible`, the JSON schema of its params, and
-   `allowed`, what `config.authorization` says for this admin (`null` when it cannot tell, see
-   [Authorization](#authorization)). With an `id`, it lists only the actions on one record.
+   `allowed`, what `config.authorization` says for this admin (`false` with an `allowed_reason`
+   when the adapter cannot decide the predicate, see [Authorization](#authorization)). With an `id`, it lists only the actions on one record.
    Without an `id`, a member action's predicate gets the model class; a predicate that needs a
    record and raises on the class is listed as `allowed: null` with an `allowed_reason`, and the
    other actions are listed as usual. The preview, which takes the `id`, checks it on the record.
@@ -479,11 +479,13 @@ see [Returning data from an action](docs/dashboards.md#returning-data-from-an-ac
   record for a member action, or against a new instance of the model for a collection action, as
   Administrate does for `new` and `create`. A refusal is a tool error, at the preview and at the
   run, never an HTTP 403: see [Errors](docs/configuration.md#errors).
-- A routed action is authorized by its controller. The engine checks the predicate itself only when
-  the adapter can decide it: always with `Authorization::Permissive`, and with
-  `Authorization::Pundit` when the policy defines the predicate, against the record or the model
-  class. Otherwise the listing says `allowed: null` and the controller decides at the run. A custom
-  adapter answers `defines?(admin, record_or_class, predicate)` to say which predicates it decides.
+- A routed action is authorized by its controller, and by the engine first: it checks the predicate
+  through the adapter, against the record or the model class. When the adapter cannot decide it,
+  such as `Authorization::Pundit` with a policy that does not define the predicate, the engine
+  refuses the action at the preview and at the run, and the listing says `allowed: false` with the
+  reason. Define the predicate on the policy, or name the one that decides it with `predicate:`. A
+  custom adapter answers `defines?(admin, record_or_class, predicate)` to say which predicates it
+  decides.
 
 ### Action settings
 

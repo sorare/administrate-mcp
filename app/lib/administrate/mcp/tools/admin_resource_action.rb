@@ -91,7 +91,12 @@ module Administrate
           end
 
           def allowance(admin, action, record)
-            { allowed: action.allowed_for(admin, action.member? ? record : nil) }
+            target = action.member? ? record : nil
+            allowed = action.allowed_for(admin, target)
+            return { allowed: } unless allowed.nil?
+
+            reason = Actions::Invocation.refusal(action, action.authorization_target(target), undecided: true)
+            { allowed: false, allowed_reason: reason }
           rescue Administrate::MCP::Error
             raise
           rescue StandardError
