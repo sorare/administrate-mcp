@@ -18,6 +18,9 @@ minor release may change behaviour a host depends on; the entry says so when it 
 - **Behaviour change:** `jwt` is no longer a dependency, as only `Administrate::MCP::CloudflareAccess` uses it. A
   host that uses that class adds `gem 'jwt', '>= 2.7'` to its Gemfile; without it, building the object raises
   a `LoadError` that says so.
+- **Behaviour change:** `admin_resource_show` always answers the `id` of a single record, which `admin_resource_write`
+  and `admin_resource_action` need, even when the show page of the dashboard leaves it out. It does not when
+  `fields` is given or `MCP_SKIPPED_ATTRIBUTES` names `id`.
 
 ### Fixed
 
