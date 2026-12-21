@@ -29,6 +29,7 @@ module Dummy
     config.cache_store = :memory_store
     config.hosts.clear
     config.filter_parameters += %i[body]
+    config.filter_redirect << '/articles/'
     config.logger = Logger.new(File.expand_path('../log/test.log', __dir__))
   end
 end

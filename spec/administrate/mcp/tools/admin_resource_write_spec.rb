@@ -79,6 +79,18 @@ RSpec.describe Administrate::MCP::Tools::AdminResourceWrite do
       expect(logged.pluck('article')).to match([include('title' => 'Launch notes', 'body' => '[FILTERED]')] * 2)
     end
 
+    it 'logs the redirect of the write with the locations the host filters' do
+      locations = []
+      token = token_for(attributes:)
+
+      ActiveSupport::Notifications.subscribed(->(event) { locations << event.payload[:location] },
+                                              'redirect_to.action_controller') do
+        expect(data_of(call_tool(attributes:, preview_token: token))).to include(status: 'created')
+      end
+
+      expect(locations).to eq(['[FILTERED]'])
+    end
+
     it 'reads back the records the form assigns to an association' do
       widgets = create_list(:widget, 2)
       arguments = { attributes: attributes.merge('widget_ids' => widgets.map(&:id)) }
