@@ -51,6 +51,22 @@ RSpec.describe Administrate::MCP::Tools::AdminResourceList do
       expect(result.content.first[:text]).to include('Unknown fields: nope')
     end
 
+    it 'answers that the query took too long when the database cancels it' do
+      Administrate::MCP.config.authorization = Class.new(Administrate::MCP::Authorization::Base) do
+        def scope(_admin, relation) = relation.where('pg_sleep(1) IS NOT NULL')
+      end.new
+
+      result = nil
+      ActiveRecord::Base.transaction do
+        ActiveRecord::Base.connection.execute('SET LOCAL statement_timeout = 20')
+        result = described_class.call(server_context:, resource: 'widget')
+        raise ActiveRecord::Rollback
+      end
+
+      expect(result).to be_error
+      expect(result.content.first[:text]).to include('took too long', 'Do not retry')
+    end
+
     it_behaves_like 'a tool reporting resource errors', verb: 'list'
 
     describe 'search' do

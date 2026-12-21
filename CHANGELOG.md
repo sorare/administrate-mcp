@@ -22,6 +22,12 @@ minor release may change behaviour a host depends on; the entry says so when it 
   column serves the search, and leaves the column out when no uuid can contain `query`. When no searchable
   column is left, it answers no rows without a query. The records found stay the same.
 
+### Fixed
+
+- A read tool whose query the database cancelled, as a statement timeout does, answered an opaque internal error, or
+  an empty field when the query read one field. It now says the query took too long, not to retry the same call and
+  what to narrow. The exception still goes to `config.on_error`.
+
 ## [0.13.0] - 2026-12-21
 
 ### Added

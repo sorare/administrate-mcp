@@ -94,6 +94,27 @@ RSpec.describe Administrate::MCP::BaseTool do
         expect(reported).to contain_exactly(be_a(ActiveRecord::StatementInvalid))
       end
 
+      it 'says a read was too slow, not to retry it and what to narrow, and reports it, when its query is cancelled' do
+        reported = []
+        Administrate::MCP.config.on_error = ->(exception, error_id:) { reported << [exception, error_id] }
+        allow(failing_tool).to receive(:execute).and_raise(ActiveRecord::QueryCanceled, 'canceling statement')
+        failing_tool.annotations(read_only_hint: true)
+
+        result = failing_tool.call(server_context:)
+
+        text = result.content.first[:text]
+        error_id = text[/id (\h+)/, 1]
+        expect(result).to be_error
+        expect(text).to eq(format(described_class::QUERY_CANCELED_ERROR, error_id:))
+        expect(reported).to contain_exactly([be_a(ActiveRecord::QueryCanceled), error_id])
+      end
+
+      it 'keeps asking to look the record up when the query of a write is cancelled' do
+        allow(failing_tool).to receive(:execute).and_raise(ActiveRecord::QueryCanceled, 'canceling statement')
+
+        expect(failing_tool.call(server_context:).content.first[:text]).to include('may have done part of its work')
+      end
+
       it 'answers the message of an error of the engine' do
         allow(failing_tool).to receive(:execute).and_raise(Administrate::MCP::ConfigurationError, 'Set config.x')
 

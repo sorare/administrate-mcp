@@ -146,7 +146,7 @@ module Administrate
           return field_class.mcp_value(source.record, source.attr_name) if field_class.respond_to?(:mcp_value)
 
           serialize_unknown(source)
-        rescue StandardError
+        rescue UnreadableValue
           "[error: could not serialize #{source.attr_name}]"
         end
 
@@ -155,7 +155,7 @@ module Administrate
           return nil unless relation
 
           { count: relation_count(admin_scope(source.admin, relation)) }
-        rescue StandardError
+        rescue UnreadableValue
           nil
         end
 
@@ -171,7 +171,7 @@ module Administrate
 
           relation = admin_scope(admin, relation)
           { count: relation_count(relation), items: expanded_items(relation, admin) }
-        rescue StandardError
+        rescue UnreadableValue
           nil
         end
 
@@ -181,7 +181,7 @@ module Administrate
 
         def permitted?(admin, target, action)
           authorization.authorized?(admin, target, action)
-        rescue StandardError
+        rescue UnreadableValue
           false
         end
 
@@ -208,7 +208,7 @@ module Administrate
         def serialize_belongs_to(source)
           related = source.value
           related ? build_related_hash(related, source.admin) : nil
-        rescue StandardError
+        rescue UnreadableValue
           nil
         end
 
@@ -219,7 +219,7 @@ module Administrate
           return nil unless related
 
           build_related_hash(related, source.admin).merge(type: related.class.name)
-        rescue StandardError
+        rescue UnreadableValue
           nil
         end
 
@@ -236,7 +236,7 @@ module Administrate
           return nil unless value
 
           value.try(:url) || value.to_s
-        rescue StandardError
+        rescue UnreadableValue
           nil
         end
 
@@ -267,7 +267,7 @@ module Administrate
           return related.to_s unless dashboard_class
 
           dashboard_class.new.display_resource(related)
-        rescue StandardError
+        rescue UnreadableValue
           related.to_s
         end
 
