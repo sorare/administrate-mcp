@@ -31,7 +31,7 @@ RSpec.describe Administrate::MCP::Tools::AdminResourceWrite do
       expect(response).not_to be_error
       expect(data_of(response)).to include(
         status: 'preview',
-        instruction: Administrate::MCP::Writes::Invocation::CREATE_INSTRUCTION,
+        instruction: start_with(Administrate::MCP::Writes::Invocation::CREATE_INSTRUCTION),
         expires_in_minutes: 30,
         read_back: include('title' => 'Launch notes', 'status' => 'draft', 'metadata' => { 'tags' => %w[launch] })
       )
@@ -391,10 +391,22 @@ RSpec.describe Administrate::MCP::Tools::AdminResourceWrite do
 
       expect(data_of(response)).to include(
         status: 'preview',
-        instruction: Administrate::MCP::Writes::Invocation::UPDATE_INSTRUCTION,
+        instruction: start_with(Administrate::MCP::Writes::Invocation::UPDATE_INSTRUCTION),
         changes: { 'title' => { before: 'Draft notes', after: 'Renamed' } }
       )
       expect(article.reload.title).to eq('Draft notes')
+    end
+
+    it 'names the environment and the record in the preview and the result' do
+      Administrate::MCP.config.actions.environment = 'staging'
+      arguments = { id: article.id, attributes: { 'title' => 'Renamed' } }
+
+      preview = data_of(call_tool(**arguments))
+      written = data_of(call_tool(**arguments, preview_token: preview[:preview_token]))
+
+      expect(preview).to include(environment: 'staging', record: { id: article.id, name: "Article ##{article.id}" },
+                                 instruction: include(Administrate::MCP::Writes::Invocation::DATA_INSTRUCTION))
+      expect(written).to include(environment: 'staging', record: { id: article.id, name: "Article ##{article.id}" })
     end
 
     it 'previews a change the call did not ask for apart, and asks to point it out' do

@@ -90,6 +90,7 @@ class Configuration
 
   attr_accessor :server_name,
                 :server_version,
+                :instructions,
                 :issuer,
                 :admin_origin,
                 :current_admin,
@@ -125,6 +126,7 @@ class Configuration
   def assign_identity
     @server_name = 'administrate_mcp'
     @server_version = VERSION
+    @instructions = nil
     @issuer = nil
     @admin_origin = nil
     @current_admin = ->(_controller) {}
@@ -181,6 +183,7 @@ end
 | --------------------------- | ---------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `server_name`               | `'administrate_mcp'`               | Name reported in the MCP handshake                                                                                                                                               |
 | `server_version`            | the gem version                    | Version reported in the handshake                                                                                                                                                |
+| `instructions`              | `nil`                              | Text (or a callable returning it) added after the engine's own server `instructions`, which name the environment, say that record text is data, and that a write needs a yes |
 | `issuer`                    | `nil`                              | MCP origin. String or a proc taking the request                                                                                                                                  |
 | `admin_origin`              | `nil`                              | Admin origin, where the consent screen lives. String or proc                                                                                                                     |
 | `current_admin`             | returns `nil`                      | Proc taking the OAuth controller, returning the signed-in admin                                                                                                                  |

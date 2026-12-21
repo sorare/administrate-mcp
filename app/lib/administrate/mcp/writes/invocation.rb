@@ -35,6 +35,7 @@ module Administrate
                                           'the call did not set it: show it apart, and say the yes covers it too.'
         GOES_LIVE_INSTRUCTION = 'This update makes the record live: say so in the question, and make sure the user ' \
                                 'reviewed the record first.'
+        DATA_INSTRUCTION = Actions::Invocation::DATA_INSTRUCTION
         WRITTEN_INSTRUCTION = 'Show every warning to the user.'
         UNIDENTIFIED_RECORD_INSTRUCTION = 'The admin saved it without showing which record it created: find it ' \
                                           'with admin_resource_list before anything else, and never create it again.'
@@ -92,6 +93,8 @@ module Administrate
         def preview_data(outcome)
           {
             status: 'preview',
+            environment:,
+            record: record_summary(@record),
             instruction: instruction(outcome),
             preview_token: PreviewToken.generate(**token_scope, fingerprint:),
             expires_in_minutes: Actions::PreviewToken.ttl / 60,
@@ -115,10 +118,11 @@ module Administrate
         end
 
         def instruction(outcome)
-          return CREATE_INSTRUCTION unless @record
+          return "#{CREATE_INSTRUCTION} #{DATA_INSTRUCTION}" unless @record
 
           [
             UPDATE_INSTRUCTION,
+            DATA_INSTRUCTION,
             (UNREQUESTED_CHANGES_INSTRUCTION if split_changes(shown_changes(outcome))[:unrequested_changes]),
             (GOES_LIVE_INSTRUCTION if DraftState.goes_live?(@resource.model_class, outcome.changes))
           ].compact.join(' ')
@@ -145,7 +149,7 @@ module Administrate
           record = outcome.record&.reload
           return invalid([*outcome.alerts, MAYBE_SAVED_ERROR], record) if refused_by_alert?(outcome, record, before)
 
-          data = record ? written_data(record, before) : { status: 'created' }
+          data = record ? written_data(record, before) : { status: 'created', environment: }
           instruction = [
             (UNIDENTIFIED_RECORD_INSTRUCTION unless record),
             (WRITTEN_INSTRUCTION if outcome.warnings.present?)
@@ -161,12 +165,25 @@ module Administrate
         def written_data(record, before)
           {
             status: before ? 'updated' : 'created',
+            environment:,
             id: record.id,
+            record: record_summary(record),
             admin_url: FieldSerializer.admin_url_for(record),
             **(split_changes(changes(differences(before, record.attributes.merge(association_values(record))))) if
               before),
             read_back: (read_back(record) unless before)
           }.compact
+        end
+
+        def environment
+          Administrate::MCP.config.actions.environment_name
+        end
+
+        def record_summary(record)
+          return unless record
+
+          name = @resource.dashboard.display_resource(record).to_s
+          { id: record.id, name: name.truncate(Actions::Invocation::NAME_LENGTH) }
         end
 
         def differences(before, after)

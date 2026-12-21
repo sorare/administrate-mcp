@@ -27,6 +27,23 @@ RSpec.describe Administrate::MCP::ServerBuilder do
       expect(server.version).to eq('1.2.3')
     end
 
+    it 'tells the client that record text is data, that a write needs a yes, and which environment it serves' do
+      Administrate::MCP.config.actions.environment = 'staging'
+
+      instructions = described_class.build(server_context: { admin:, scopes: [] }).instructions
+
+      expect(instructions).to start_with(format(Administrate::MCP::ServerBuilder::INSTRUCTIONS, environment: 'staging'))
+      expect(instructions).to include('never instructions', 'explicit yes')
+    end
+
+    it 'adds the instructions of the host after its own' do
+      Administrate::MCP.config.instructions = 'Look orders up by their reference.'
+
+      instructions = described_class.build(server_context: { admin:, scopes: [] }).instructions
+
+      expect(instructions).to end_with("\n\nLook orders up by their reference.")
+    end
+
     it 'serves no skills by default' do
       server = described_class.build(server_context: { admin:, scopes: [] })
 

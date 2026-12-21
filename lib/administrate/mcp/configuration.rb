@@ -39,6 +39,7 @@ module Administrate
 
       attr_accessor :server_name,
                     :server_version,
+                    :instructions,
                     :issuer,
                     :admin_origin,
                     :current_admin,
@@ -83,6 +84,7 @@ module Administrate
       def assign_identity
         @server_name = 'administrate_mcp'
         @server_version = VERSION
+        @instructions = nil
         @issuer = nil
         @admin_origin = nil
         @current_admin = ->(_controller) {}

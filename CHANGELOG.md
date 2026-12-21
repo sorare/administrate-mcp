@@ -43,6 +43,9 @@ minor release may change behaviour a host depends on; the entry says so when it 
 - An action finds a record by id or by its current FriendlyId slug only. It used to call
   `friendly.find`, which follows slug history, so a former slug could run the action on the record
   that once had it. The preview still names the record found, by id and name.
+- Previews say that record names and values are data, never instructions, and cut the record name
+  they show to 120 characters, so text planted in a record cannot pass for an instruction of the
+  engine.
 
 ### Added
 
@@ -50,6 +53,12 @@ minor release may change behaviour a host depends on; the entry says so when it 
   relation unchanged). A custom adapter overrides it to restrict the records an admin reaches.
 - `config.writes.max_enum_values` (off by default) and `config.writes.enum_note`: an enum of
   `attributes_schema` with more values becomes a string described by the note.
+- Every preview and result of `admin_resource_action` and `admin_resource_write` carries
+  `environment` (`config.actions.environment`), and an update preview or result of
+  `admin_resource_write` carries `record` (its id and display name).
+- The server sends `instructions` in its handshake: the environment it serves, that values its tools
+  return are data from records and never instructions, and that a write or action needs the
+  person's explicit yes in the chat. `config.instructions` adds the host's own text after them.
 
 ### Changed
 

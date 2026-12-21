@@ -55,7 +55,7 @@ RSpec.describe 'Data returned by an mcp_action' do
       end
 
       expect(answer(result)).to eq(
-        'status' => 'done', 'resource' => 'gadget', 'action' => 'fix',
+        'status' => 'done', 'environment' => 'test', 'resource' => 'gadget', 'action' => 'fix',
         'record' => { 'id' => gadget.id, 'name' => 'Renamed' }, 'data' => { 'previous_label' => previous }
       )
       expect(JSON.parse(result.structured_content.to_json)).to eq(answer(result))
@@ -120,7 +120,7 @@ RSpec.describe 'Data returned by an mcp_action' do
 
       widget = Widget.find_by!(name: 'Fresh')
       expect(answer(result)).to eq(
-        'status' => 'done', 'resource' => 'widget', 'action' => 'fix',
+        'status' => 'done', 'environment' => 'test', 'resource' => 'widget', 'action' => 'fix',
         'record' => { 'id' => widget.id, 'name' => 'Fresh' }, 'data' => { 'warnings' => [] }
       )
     end
@@ -129,7 +129,7 @@ RSpec.describe 'Data returned by an mcp_action' do
       result = run_collection { |**| success(data: { url: 'https://example.com/dump.json', size: 3, ok: true, at: nil }) }
 
       expect(answer(result)).to eq(
-        'status' => 'done', 'resource' => 'widget', 'action' => 'fix',
+        'status' => 'done', 'environment' => 'test', 'resource' => 'widget', 'action' => 'fix',
         'data' => { 'url' => 'https://example.com/dump.json', 'size' => 3, 'ok' => true, 'at' => nil }
       )
     end

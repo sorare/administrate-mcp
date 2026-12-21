@@ -525,7 +525,9 @@ rather than let a token run twice.
 `excluded_envs: %w[production]` keeps an action out of the listing and refuses it in those
 environments, for an action meant for a staging or test environment only. The environment is
 `config.actions.environment`, `Rails.env` by default; set it when several deployments share a Rails
-environment.
+environment. The same name is the `environment` of every preview and result of
+`admin_resource_action` and `admin_resource_write`, and the server's `instructions` start with it,
+so a client connected to several deployments can tell them apart: give each a distinct name.
 
 ### Keeping every custom route decided
 
