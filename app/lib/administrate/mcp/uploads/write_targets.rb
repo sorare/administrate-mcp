@@ -66,12 +66,23 @@ module Administrate
           def any?(admin)
             return false unless Administrate::MCP.config.writes.enabled
 
-            DashboardRegistry.resource_names.any? do |name|
-              ACTIONS.any? { |action| available?(admin, name, action) }
-            end
+            routed_attachments.any? { |name, action| available?(admin, name, action) }
+          end
+
+          def reset!
+            @routed_attachments = nil
           end
 
           private
+
+          def routed_attachments
+            @routed_attachments ||= DashboardRegistry.resource_names.product(ACTIONS).select do |name, action|
+              resource = Writes::Resource.new(DashboardRegistry.find(name))
+              attachment_attributes(resource).any? && resource.route!(action)
+            rescue Administrate::MCP::Error
+              false
+            end
+          end
 
           def config
             Administrate::MCP.config.uploads
@@ -102,7 +113,7 @@ module Administrate
 
           def available?(admin, name, action)
             resource = Writes::Resource.find!(name)
-            return false if attachment_attributes(resource).empty? || form_attributes(resource, action).empty?
+            return false if form_attributes(resource, action).empty?
 
             writable!(admin, name, action)
             true

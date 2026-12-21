@@ -68,7 +68,10 @@ module Administrate
           record
         end
 
-        delegate :reset!, to: Routes
+        def reset!
+          Routes.reset!
+          Uploads::WriteTargets.reset!
+        end
 
         private
 

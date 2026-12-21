@@ -23,6 +23,9 @@ minor release may change behaviour a host depends on; the entry says so when it 
 - The `last_used_at` of an API key is written at most once a minute, rather than on every request.
   Stored feedback names the key of the admin used last, so an admin who switches between two keys within a minute
   may see the other one on it.
+- With `config.uploads` and `config.writes` enabled, the server no longer reads every dashboard and route on each request
+  to decide whether to offer `uploads_prepare`. It remembers which resources route a create or an update and have
+  an attachment, until the application reloads. The form, the roles and the policy are still checked on each request.
 - The fuzzy search of `admin_resource_list` no longer pads every value to 256 characters, which makes it several
   times faster. It still reads the first 256 characters of a column and finds the same records.
 - `admin_resource_list` compares a uuid column as a uuid when `query` is a complete one, so the index on the
