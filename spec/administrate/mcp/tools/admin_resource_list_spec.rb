@@ -127,6 +127,15 @@ RSpec.describe Administrate::MCP::Tools::AdminResourceList do
 
           expect(total_counts('gadget', %w[collar colla giraffe])).to eq([1, 1, 0])
         end
+
+        it 'does not search an association whose dashboard sets MCP_EXPOSED to false' do
+          stub_const('WidgetDashboard::MCP_EXPOSED', false)
+          Administrate::MCP::DashboardRegistry.reset!
+
+          expect(total_counts('gadget', %w[collar giraffe giraf zebra-4*])).to eq([1, 0, 0, 0])
+        ensure
+          Administrate::MCP::DashboardRegistry.reset!
+        end
       end
 
       it 'matches an exact slug' do

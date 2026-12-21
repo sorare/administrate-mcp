@@ -32,7 +32,7 @@ base class, is not applied to every resource. A subclass that wants one declares
   reads, listings, field selection, search and sorting. Naming an association also removes its
   foreign key filter; declare the filter in `COLLECTION_FILTERS` to keep it.
 - `MCP_EXPOSED = false` leaves the dashboard out of the MCP registry entirely, and other resources do
-  not expand an association to its model. The engine's own dashboards
+  not expand or search an association to its model. The engine's own dashboards
   (`Administrate::MCP::ApiKeyDashboard` and `Administrate::MCP::FeedbackDashboard`) and their
   subclasses are left out by default; `MCP_EXPOSED = true` on a subclass exposes it.
 - Namespaced models work through the dashboard's own `self.model`, as in Administrate.
@@ -128,7 +128,7 @@ can hold a record the caller did not mean, so the tool description asks to confi
 Both search the attributes the dashboard's `search_attributes` returns, without those the MCP never
 reads: the `MCP_SKIPPED_ATTRIBUTES` and the fields of a class in `skipped_field_classes`. The
 `searchable_fields` of an association follow the same rule, read from the dashboard of the
-associated model.
+associated model, and none is searched when that dashboard is left out of the MCP.
 
 Search is implemented by `FastSearch`, a subclass of `Administrate::Search` that calls methods that
 class treats as internal (`search_attributes`, `searchable_fields`, `query_table_name`,
