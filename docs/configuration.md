@@ -243,9 +243,8 @@ dashboard's `MCP_BASE_SCOPE`; a policy without a `Scope` leaves the relation as 
 attributes and the positions of these rows.
 
 Associated records follow the same rules. A has-many is counted and expanded within the associated
-resource's scope. Expanding one needs `index?` on its model and a dashboard the MCP exposes, or the
-answer carries `count` and an `error` instead of `items`; the records expanded are also within the
-`MCP_BASE_SCOPE` of that dashboard. A belongs-to or polymorphic value shows the associated record's
+resource's scope and the `MCP_BASE_SCOPE` of its dashboard. Expanding one needs `index?` on its model
+and a dashboard the MCP exposes, or the answer carries `count` and an `error` instead of `items`. A belongs-to or polymorphic value shows the associated record's
 display name and slug only when `show?` allows that record; otherwise it is its `id` alone.
 
 Both inherit `authorize_roles!` from `Authorization::Base`: a tool's `requires_roles` (or

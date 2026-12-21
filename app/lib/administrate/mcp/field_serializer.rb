@@ -167,7 +167,7 @@ module Administrate
           error = expansion_error(relation.klass, admin)
           return serialize_has_many(source).merge(error:) if error
 
-          relation = DashboardRegistry.within_base_scope(admin_scope(admin, relation))
+          relation = admin_scope(admin, relation)
           { count: relation_count(relation), items: expanded_items(relation, admin) }
         rescue StandardError
           nil
@@ -192,7 +192,7 @@ module Administrate
 
         def has_many_relation(source) # rubocop:disable Naming/PredicatePrefix
           value = source.value
-          value.is_a?(ActiveRecord::Relation) ? value : nil
+          value.is_a?(ActiveRecord::Relation) ? DashboardRegistry.within_base_scope(value) : nil
         end
 
         def expanded_items(relation, admin)
