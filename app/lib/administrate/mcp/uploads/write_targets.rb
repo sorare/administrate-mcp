@@ -102,7 +102,7 @@ module Administrate
 
           def available?(admin, name, action)
             resource = Writes::Resource.find!(name)
-            return false if form_attributes(resource, action).empty?
+            return false if attachment_attributes(resource).empty? || form_attributes(resource, action).empty?
 
             writable!(admin, name, action)
             true

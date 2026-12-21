@@ -15,6 +15,8 @@ module Administrate
                                   'upload_id (%<attributes>s)'
         RAW_VALUE_ERROR = '%<attribute>s takes a file: upload it with uploads_prepare and give its upload_id as ' \
                           '%<param>s'
+        UPLOADS_DISABLED_ERROR = '%<attribute>s takes a file, which admin_resource_write cannot set while ' \
+                                 'uploads are disabled: set it in the admin'
         SUFFIX = '_upload_id'
 
         def initialize(resource:, admin:, attributes:, record: nil)
@@ -83,6 +85,8 @@ module Administrate
         end
 
         def raw_value_error(attribute)
+          return format(UPLOADS_DISABLED_ERROR, attribute:) unless Administrate::MCP.config.uploads.enabled
+
           format(RAW_VALUE_ERROR, attribute:, param: Uploads::WriteTargets.param_name(attribute))
         end
 

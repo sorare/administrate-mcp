@@ -132,6 +132,21 @@ RSpec.describe Administrate::MCP::Tools::AdminResourceWrite do
       )
     end
 
+    it 'refuses a value given to the attachment attribute while uploads are disabled, and its upload param' do
+      Administrate::MCP.config.uploads.enabled = false
+      raw = call_tool(attributes: { 'title' => 'Launch notes', 'cover' => { id: 'cover.png' }.to_json })
+      param = call_tool(attributes: { 'title' => 'Launch notes', 'cover_upload_id' => 'any' })
+
+      expect(data_of(raw)[:errors]).to eq(
+        [format(Administrate::MCP::Writes::Attachments::UPLOADS_DISABLED_ERROR, attribute: 'cover')]
+      )
+      expect(data_of(param)[:errors]).to eq(
+        [format(Administrate::MCP::Writes::Attachments::NOT_AN_ATTACHMENT_ERROR, name: 'cover_upload_id',
+                                                                                 attributes: 'none')]
+      )
+      expect(data_of(raw)[:attributes_schema][:properties].keys).not_to include('cover', 'cover_upload_id')
+    end
+
     it 'names the upload param of an attachment in the attributes and their schema' do
       response = call_tool(attributes: {})
 

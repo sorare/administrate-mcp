@@ -109,7 +109,8 @@ minor release may change behaviour a host depends on; the entry says so when it 
   and its first five lines, and a binary one by its size, instead of echoing it whole. A CSV of
   thousands of rows was sent back in full on every preview.
 - **Behaviour change:** `admin_resource_write` refuses a value given to an attachment attribute itself, such as the JSON
-  data of a cached file, which skipped the checks of an upload: give `<attribute>_upload_id`. While
+  data of a cached file, which skipped the checks of an upload: give `<attribute>_upload_id`. While uploads
+  are disabled, the attachment cannot be set through `admin_resource_write` at all. While
   uploads are enabled, `attributes` and `attributes_schema` name an attachment by
   `<attribute>_upload_id`; while they are disabled, they leave it out.
 - `uploads_prepare` no longer requires `action`: it takes either `action` or `write`.
