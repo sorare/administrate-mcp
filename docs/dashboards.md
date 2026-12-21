@@ -122,7 +122,8 @@ are compared as text, except a uuid column, such as an `id`:
   unless an index covers that text
 - a term no uuid can contain leaves the column out, rather than raising an error
 
-When the exact search finds nothing, the tool falls back to Administrate's own search, which matches
+The `filters` apply first, so the search reads only the records they keep. When the exact search finds
+nothing among those, the tool falls back to Administrate's own search, which matches
 rows that contain the term. `meta.match` says which one answered: `exact` or `fuzzy`. A fuzzy page
 can hold a record the caller did not mean, so the tool description asks to confirm it first.
 

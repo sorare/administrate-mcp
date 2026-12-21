@@ -165,6 +165,18 @@ RSpec.describe Administrate::MCP::Tools::AdminResourceList do
         expect(call(resource: 'widget', query: 'idget')['meta']).to include('match' => 'fuzzy', 'total_count' => 3)
       end
 
+      it 'decides between exact and fuzzy among the records the filters keep' do
+        kept = Widget.first
+        kept.update!(name: 'Blue widget', status: :published)
+        create(:widget, name: 'blue')
+
+        data = call(resource: 'widget', query: 'blue', filters: { 'published' => true })
+
+        expect(data['rows'].pluck(1)).to eq([kept.id])
+        expect(data['meta']).to include('match' => 'fuzzy', 'total_count' => 1)
+        expect(call(resource: 'widget', query: 'blue')['meta']).to include('match' => 'exact', 'total_count' => 1)
+      end
+
       it 'gives no match without a query' do
         expect(call(resource: 'widget')['meta']).not_to have_key('match')
       end

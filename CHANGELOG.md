@@ -13,6 +13,9 @@ minor release may change behaviour a host depends on; the entry says so when it 
 - **Behaviour change:** when `query` is the uuid primary key of a record, `admin_resource_list` looks that record up
   by its key and answers it alone. Before, it read the whole table and also answered any record that held
   that uuid in another searchable text column; `*<uuid>*` still finds those.
+- **Behaviour change:** `admin_resource_list` applies `filters` before `query`, so an index on a filtered column serves
+  the search, and `meta.match` is decided among the records the filters keep. An exact match the filters
+  leave out no longer hides the records that contain the term.
 - The fuzzy search of `admin_resource_list` no longer pads every value to 256 characters, which makes it several
   times faster. It still reads the first 256 characters of a column and finds the same records.
 - `admin_resource_list` compares a uuid column as a uuid when `query` is a complete one, so the index on the

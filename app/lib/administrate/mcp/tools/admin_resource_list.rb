@@ -138,8 +138,8 @@ module Administrate
 
         def self.build_scope(scope, entry, dashboard, query, filters)
           scope = apply_includes(scope, dashboard)
-          scope, match = apply_search(scope, dashboard, query) if query.present?
           scope = apply_filters(scope, entry, dashboard, filters) if filters.present?
+          scope, match = apply_search(scope, dashboard, query) if query.present?
           [scope, match]
         end
 
