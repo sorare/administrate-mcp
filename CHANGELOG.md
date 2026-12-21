@@ -8,6 +8,8 @@ minor release may change behaviour a host depends on; the entry says so when it 
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-21
+
 ### Changed
 
 - **Behaviour change:** `admin_resource_write` shows a `belongs_to` foreign key in `read_back` and in `changes` (before and
@@ -566,7 +568,8 @@ controller already does the work can drop `run` to go through the controller; se
   took the gem from git before 0.1.0 must reinstall its migrations rather than migrate
   incrementally.
 
-[Unreleased]: https://github.com/sorare/administrate-mcp/compare/v0.11.0...HEAD
+[Unreleased]: https://github.com/sorare/administrate-mcp/compare/v0.12.0...HEAD
+[0.12.0]: https://github.com/sorare/administrate-mcp/compare/v0.11.0...v0.12.0
 [0.11.0]: https://github.com/sorare/administrate-mcp/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/sorare/administrate-mcp/compare/v0.9.0...v0.10.0
 [0.9.0]: https://github.com/sorare/administrate-mcp/compare/v0.8.1...v0.9.0
