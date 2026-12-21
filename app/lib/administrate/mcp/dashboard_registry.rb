@@ -19,8 +19,11 @@ module Administrate
           def within_base_scope(relation)
             return relation unless base_scope
 
-            primary_key = model_class.primary_key
-            relation.where(primary_key => scope.unscope(:order, :limit, :offset).reselect(primary_key))
+            keys = Array(model_class.primary_key)
+            kept = scope.unscope(:order, :limit, :offset).reselect(*keys)
+            kept_keys = model_class.base_class.unscoped.from(kept, model_class.quoted_table_name).select(*keys)
+            key_columns = Arel::Nodes::Grouping.new(keys.map { |key| model_class.arel_table[key] })
+            relation.where(key_columns.in(kept_keys.arel))
           end
         end
 
