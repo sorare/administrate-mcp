@@ -585,6 +585,114 @@ RSpec.describe Administrate::MCP::Tools::AdminResourceWrite do
 
         expect(article.reload.title).to eq('Renamed')
       end
+
+      context 'when the form of the parent class sets the type' do
+        let(:refusal) { format(Administrate::MCP::Writes::Resource::REJECTED_ERROR, name: 'restricted_article') }
+        let(:article) { create(:article, edit_token: 'Article') }
+        let(:creation) { { attributes: { 'title' => 'New', 'edit_token' => 'RestrictedArticle' } } }
+        let(:conversion) { { id: article.id, attributes: { 'edit_token' => 'RestrictedArticle' } } }
+
+        before do
+          stub_const('FeaturedArticle', Class.new(Article))
+          stub_const('ArticleDashboard::ATTRIBUTE_TYPES',
+                     ArticleDashboard::ATTRIBUTE_TYPES.merge(edit_token: Administrate::Field::String))
+          stub_const('ArticleDashboard::FORM_ATTRIBUTES', [*ArticleDashboard::FORM_ATTRIBUTES, :edit_token])
+        end
+
+        def token_from_before_the_rejection(arguments)
+          Administrate::MCP.config.writes.rejected_models = []
+          token_for(**arguments).tap { Administrate::MCP.config.writes.rejected_models = ['RestrictedArticle'] }
+        end
+
+        def post_the_type_as_the_title
+          stub_const('Console::ArticlesController', Class.new(Console::ArticlesController) do
+            private
+
+            def resource_params
+              super.tap { |params| params[:edit_token] = params[:title] }
+            end
+          end)
+        end
+
+        it 'refuses to create one at the preview' do
+          expect(text_of(call_tool(**creation))).to eq(refusal)
+        end
+
+        it 'refuses to turn a record into one at the preview' do
+          expect(text_of(call_tool(**conversion))).to eq(refusal)
+        end
+
+        it 'refuses to create one at the write, and saves nothing' do
+          response = call_tool(**creation, preview_token: token_from_before_the_rejection(creation))
+
+          expect(text_of(response)).to eq(refusal)
+          expect(Article.count).to eq(0)
+        end
+
+        it 'refuses to turn a record into one at the write, and saves nothing' do
+          response = call_tool(**conversion, preview_token: token_from_before_the_rejection(conversion))
+
+          expect(text_of(response)).to eq(refusal)
+          expect(Article.find(article.id)).to be_an_instance_of(Article)
+        end
+
+        it 'refuses one whose type the controller takes from another attribute' do
+          post_the_type_as_the_title
+          arguments = { id: article.id, attributes: { 'title' => 'RestrictedArticle' } }
+
+          expect(text_of(call_tool(**arguments))).to eq(refusal)
+          expect(text_of(call_tool(**arguments, preview_token: token_from_before_the_rejection(arguments))))
+            .to eq(refusal)
+          expect(Article.find(article.id)).to be_an_instance_of(Article)
+        end
+
+        it 'refuses a new record that the controller builds as one' do
+          stub_const('Console::ArticlesController', Class.new(Console::ArticlesController) do
+            private
+
+            def new_resource(params = {}) = RestrictedArticle.new(params)
+          end)
+          arguments = { attributes: { 'title' => 'New' } }
+
+          expect(text_of(call_tool(**arguments, preview_token: token_from_before_the_rejection(arguments))))
+            .to eq(refusal)
+          expect(Article.count).to eq(0)
+        end
+
+        it 'still turns a record into one of a subclass that is not rejected' do
+          arguments = { id: article.id, attributes: { 'edit_token' => 'FeaturedArticle' } }
+
+          call_tool(**arguments, preview_token: token_for(**arguments))
+
+          expect(Article.find(article.id)).to be_an_instance_of(FeaturedArticle)
+        end
+
+        it 'still previews the creation of a record of a subclass that is not rejected' do
+          response = call_tool(attributes: { 'title' => 'New', 'edit_token' => 'FeaturedArticle' })
+
+          expect(data_of(response)).to include(status: 'preview', read_back: include('edit_token' => 'FeaturedArticle'))
+        end
+
+        it 'reads the column as any other when the model does not use it for inheritance' do
+          Article.inheritance_column = nil
+
+          call_tool(**conversion, preview_token: token_for(**conversion))
+
+          expect(article.reload.edit_token).to eq('RestrictedArticle')
+        end
+
+        it 'does not read an attribute named as the inheritance column when the table has no such column' do
+          Article.inheritance_column = 'import_url'
+          stub_const('ArticleDashboard::FORM_ATTRIBUTES', [*ArticleDashboard::FORM_ATTRIBUTES, :import_url])
+          stub_const('ArticleDashboard::ATTRIBUTE_TYPES',
+                     ArticleDashboard::ATTRIBUTE_TYPES.merge(import_url: Administrate::Field::String))
+          arguments = { id: article.id, attributes: { 'title' => 'Renamed', 'import_url' => 'RestrictedArticle' } }
+
+          call_tool(**arguments, preview_token: token_for(**arguments))
+
+          expect(article.reload.title).to eq('Renamed')
+        end
+      end
     end
 
     it 'refuses a resource whose dashboard excludes the environment' do

@@ -9,7 +9,8 @@ module Administrate
       # `config.writes.rejected_models`, and its dashboard does not list the current environment in
       # MCP_WRITE_EXCLUDED_ENVS. Everything else is the admin's: its form, its controller, its policy.
       # A record is looked up in MCP_BASE_SCOPE, as the read tools look it up, and refused when its own class
-      # is a rejected model. The tool shows only the columns behind the dashboard's attributes.
+      # is a rejected model, or would become one. The tool shows only the columns behind the dashboard's
+      # attributes.
       class Resource
         UNKNOWN_ERROR = 'resource %<name>s is not an admin resource: give the name admin_resource_list_resources ' \
                         'answers'
@@ -76,6 +77,21 @@ module Administrate
 
           refuse_rejected!(record.class)
           record
+        end
+
+        def refuse_rejected_record!(record)
+          refuse_rejected!(record.class)
+          refuse_rejected_type!(record.attributes)
+        end
+
+        def refuse_rejected_type!(attributes)
+          column = model_class.inheritance_column
+          return unless model_class.columns_hash.key?(column)
+
+          type = model_class.type_for_attribute(column).cast(attributes[column])
+          refuse_rejected!(model_class.sti_class_for(type)) if type.present?
+        rescue ActiveRecord::SubclassNotFound
+          nil
         end
 
         def shown_columns

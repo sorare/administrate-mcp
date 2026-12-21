@@ -14,6 +14,8 @@ minor release may change behaviour a host depends on; the entry says so when it 
   `Administrate::MCP::ApiKey` or one of `config.writes.rejected_models`), even when the call names the resource
   of its parent class. It checked only the model of the resource. This matters to a host that rejects a
   single-table inheritance subclass and has a dashboard for the parent class.
+- `admin_resource_write` also refuses to create a record of such a class, or to turn a record into one, when the
+  form of the parent class sets the inheritance column. Changing the type to a class that is not rejected still works.
 - `ApiKeysAdmin` checks `mcp_write_access_allowed?` when an update gives an existing key write access, as it does
   when a key is created. An admin it does not allow gets the form back with an error. This matters to a host that
   routes `update` for its API key console; the routes in the documentation leave it out.
