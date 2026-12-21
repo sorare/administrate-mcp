@@ -31,6 +31,11 @@ minor release may change behaviour a host depends on; the entry says so when it 
   key's scope was fixed at creation, so an admin whose write permission was revoked kept writing
   with the keys they already held. It defaults to `true`, which keeps the previous behaviour; hosts
   should set it to the permission that decides who may create a write-enabled key.
+- An exception a tool does not expect no longer answers its message, which could carry SQL, column
+  names or record values. The tool answers `Internal error (id <error id>)`, says a write or action
+  may have done part of its work and must be looked up before a new call, and passes the exception
+  to `on_error`, with `error_id:` when the proc takes it. Errors of the engine
+  (`Administrate::MCP::Error`) keep their message.
 
 ### Added
 
@@ -75,6 +80,9 @@ minor release may change behaviour a host depends on; the entry says so when it 
 - A refused `admin_resource_write` no longer fails with an internal error when one attribute's schema
   raises for the record, as a registered schema proc that reads an association of a new record
   does. That attribute is left out of `attributes_schema`; the others are described.
+- A dashboard declaring `uploads:` that names no attachment attribute raises `ConfigurationError`
+  instead of `ArgumentError`, so the tool still answers the configuration message.
+
 
 
 

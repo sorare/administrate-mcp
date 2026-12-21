@@ -200,7 +200,7 @@ end
 | `instrument`                | yields                             | Around hook `(tool_name:, admin:, &block)`                                                                                                                                       |
 | `on_tool_call`              | no-op                              | Audit hook `(tool_name:, admin:, arguments:, scopes:)`, after the permission checks                                                                                              |
 | `on_feedback`               | no-op                              | Called with each `FeedbackReport`, whether or not it was persisted                                                                                                               |
-| `on_error`                  | no-op                              | Called with an exception the engine swallowed, so you can report it                                                                                                              |
+| `on_error`                  | no-op                              | Called with an exception the engine swallowed, so you can report it. A proc that takes `error_id:` also gets the id the tool error names, for a tool that raised                |
 | `allow_localhost_redirects` | `true`                             | Whether loopback OAuth redirect URIs are accepted. Inert when `oauth` is false                                                                                                   |
 | `api_key_token_prefix`      | `'amcp_'`                          | Prefix that marks a bearer token as an API key. Cannot be blank                                                                                                                  |
 | `default_client_name`       | `'MCP Client'`                     | Name given to a dynamically registered client that sends no `client_name`. Inert when `oauth` is false                                                                           |
@@ -267,7 +267,7 @@ which the client shows and can act on.
 | The tool's `requires_roles` (or `default_required_roles`), checked by `authorize_roles!` | 403 | Same as a missing scope, for now ([#11](https://github.com/sorare/administrate-mcp/issues/11)) |
 | A resource the admin may not list or read, an action whose predicate or adapter refuses it, a routed action whose controller refuses the admin | 200 | Tool error with the refusal message |
 | An unknown resource, record, action or parameter, a value of the wrong type, an action excluded from this environment | 200 | Tool error with the message, so the caller can correct the call |
-| Anything else a tool raises | 200 | Tool error `Internal error: <message>` |
+| Anything else a tool raises | 200 | Tool error `Internal error (id <error id>): ...`, without the exception's message; the exception goes to `on_error` with that id |
 
 Three exceptions decide this, all under `Administrate::MCP`:
 
