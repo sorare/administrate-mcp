@@ -8,6 +8,8 @@ minor release may change behaviour a host depends on; the entry says so when it 
 
 ## [Unreleased]
 
+## [0.12.1] - 2026-12-21
+
 ### Fixed
 
 - Naming an upload whose file was never sent answered an internal error on S3 when the credentials lack
@@ -574,7 +576,8 @@ controller already does the work can drop `run` to go through the controller; se
   took the gem from git before 0.1.0 must reinstall its migrations rather than migrate
   incrementally.
 
-[Unreleased]: https://github.com/sorare/administrate-mcp/compare/v0.12.0...HEAD
+[Unreleased]: https://github.com/sorare/administrate-mcp/compare/v0.12.1...HEAD
+[0.12.1]: https://github.com/sorare/administrate-mcp/compare/v0.12.0...v0.12.1
 [0.12.0]: https://github.com/sorare/administrate-mcp/compare/v0.11.0...v0.12.0
 [0.11.0]: https://github.com/sorare/administrate-mcp/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/sorare/administrate-mcp/compare/v0.9.0...v0.10.0
