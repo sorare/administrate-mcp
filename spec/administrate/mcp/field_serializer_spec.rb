@@ -83,6 +83,23 @@ RSpec.describe Administrate::MCP::FieldSerializer do
       expect(loads).not_to have_key('Gadget Load')
     end
 
+    it 'answers nothing and reports it when the model of a MCP_BASE_SCOPE has no primary key' do
+      widget = create(:gadget).widget
+      create(:gadget)
+      stub_const('GadgetDashboard::MCP_BASE_SCOPE', -> { Gadget.where.not(widget_id: nil) })
+      Administrate::MCP::DashboardRegistry.reset!
+      allow(Gadget).to receive(:primary_key).and_return(nil)
+      errors = []
+      allow(Administrate::MCP.config).to receive(:on_error).and_return(->(error) { errors << error.message })
+
+      fields = described_class.serialize(widget.reload, WidgetDashboard.new, attributes: %i[gadgets])
+
+      expect(fields[:gadgets]).to be_nil
+      expect(errors).to eq(['MCP_BASE_SCOPE of GadgetDashboard needs a primary key on Gadget'])
+    ensure
+      Administrate::MCP::DashboardRegistry.reset!
+    end
+
     it 'counts the same records within MCP_BASE_SCOPE whether it expands them or not, with one query' do
       create(:gadget, widget:, label: 'Dial')
       create(:gadget, widget:, label: 'Knob')

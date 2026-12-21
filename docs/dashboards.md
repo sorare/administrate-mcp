@@ -37,7 +37,8 @@ base class, is not applied to every resource. A subclass that wants one declares
   subclasses are left out by default; `MCP_EXPOSED = true` on a subclass exposes it.
 - Namespaced models work through the dashboard's own `self.model`, as in Administrate.
 - `MCP_BASE_SCOPE` replaces the model's default scope for MCP reads, mirroring an admin controller's
-  `scoped_resource`.
+  `scoped_resource`. The model needs a primary key: without one, a has-many to it answers `null` and
+  the error goes to `config.on_error`.
 - `COLLECTION_FILTERS` are published as filters; a one-argument lambda is a boolean filter, applied
   for `true` and refused for any other value, `false` included, a two-argument one takes a value. Foreign key columns are filterable without being declared. A
   filter name that is neither is refused, in `filters` and as `name:value` in `query`, rather than

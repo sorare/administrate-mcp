@@ -23,13 +23,19 @@ module Administrate
 
             kept = scope.unscope(:order, :limit, :offset)
             keys = Array(model_class.primary_key)
-            return relation.merge(kept) if keys.empty?
+            return report_missing_primary_key if keys.empty?
 
             key_columns = Arel::Nodes::Grouping.new(keys.map { |key| model_class.arel_table[key] })
             relation.where(key_columns.in(keys_of(kept, keys).arel))
           end
 
           private
+
+          def report_missing_primary_key
+            message = "MCP_BASE_SCOPE of #{dashboard_class.name} needs a primary key on #{model_class.name}"
+            BaseTool.report_error(Administrate::MCP::Error.new(message))
+            nil
+          end
 
           def keys_of(kept, keys)
             kept_records = Arel::Table.new(KEPT_ALIAS)

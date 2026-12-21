@@ -58,22 +58,6 @@ RSpec.describe Administrate::MCP::DashboardRegistry do
       expect(records).to eq([kept])
     end
 
-    it 'takes a model without a primary key' do
-      stub_const('KeylessGadget', Class.new(ApplicationRecord) do
-        self.table_name = 'gadgets'
-        self.primary_key = nil
-      end)
-      kept = create(:gadget, label: 'Dial')
-      create(:gadget, widget: kept.widget, label: 'Knob')
-      create(:gadget, label: 'Dial')
-
-      records = within(KeylessGadget, KeylessGadget.where(widget_id: kept.widget_id)) do
-        KeylessGadget.where(label: 'Dial').order(:label).limit(1)
-      end
-
-      expect(records.pluck(:id)).to eq([kept.id])
-    end
-
     it 'takes a table name that gives its schema' do
       stub_const('PublicGadget', Class.new(ApplicationRecord) { self.table_name = 'public.gadgets' })
       kept, = create_list(:gadget, 2)
