@@ -26,6 +26,7 @@ minor release may change behaviour a host depends on; the entry says so when it 
   already exist are not changed: an affected application has to replace the column in a migration of its own.
   Newly copied migrations load the admin class, so set `admin_class_name` or `admin_foreign_key_type`
   before running them.
+- `admin_resource_write` answered an internal error for a value an enum does not have. It now lists the options.
 
 ## [0.12.0] - 2026-12-21
 

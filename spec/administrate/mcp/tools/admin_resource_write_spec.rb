@@ -42,6 +42,13 @@ RSpec.describe Administrate::MCP::Tools::AdminResourceWrite do
       expect(Article.count).to eq(0)
     end
 
+    it 'names the options of an enum given another value, which Rails refuses to assign' do
+      response = call_tool(attributes: attributes.merge('status' => 'retired'))
+
+      expect(response).to be_error
+      expect(data_of(response)).to include(status: 'invalid', errors: ['status must be one of draft, published'])
+    end
+
     it 'reads the form once per call, for a controller that parses its params in place' do
       allow_any_instance_of(Console::ArticlesController).to( # rubocop:disable RSpec/AnyInstance
         receive(:resource_params).and_wrap_original do |original|
