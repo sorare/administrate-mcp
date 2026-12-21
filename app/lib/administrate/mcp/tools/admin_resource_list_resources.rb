@@ -61,7 +61,7 @@ module Administrate
         end
 
         def self.enrich_detail!(result, entry, dashboard)
-          filters = collection_filters(entry.dashboard_class, entry.model_class)
+          filters = collection_filters(dashboard, entry.model_class)
           result[:filters] = filters if filters.present?
           expandable = expandable_associations(dashboard)
           result[:expandable] = expandable if expandable.present?
@@ -75,28 +75,19 @@ module Administrate
           end
         end
 
-        def self.collection_filters(dashboard_class, model_class)
-          dashboard_filters = dashboard_defined_filters(dashboard_class)
+        def self.collection_filters(dashboard, model_class)
+          dashboard_filters = visible_dashboard_filters(dashboard).map do |name, filter|
+            { name:, type: filter.arity == 1 ? 'boolean' : 'value' }
+          end
           dashboard_filter_names = dashboard_filters.to_set { |f| f[:name] }
 
           assoc_filters =
-            association_columns(model_class)
+            visible_filter_columns(dashboard, model_class)
             .reject { |col| dashboard_filter_names.include?(col) }
             .sort
             .map { |col| { name: col, type: 'value' } }
 
           dashboard_filters + assoc_filters
-        end
-
-        def self.dashboard_defined_filters(dashboard_class)
-          return [] unless dashboard_class.const_defined?(:COLLECTION_FILTERS, false)
-
-          dashboard_class
-            .const_get(:COLLECTION_FILTERS, false)
-            .map do |name, filter|
-              type = filter.arity == 1 ? 'boolean' : 'value'
-              { name: name.to_s, type: }
-            end
         end
       end
     end

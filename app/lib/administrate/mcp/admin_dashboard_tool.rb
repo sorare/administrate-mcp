@@ -141,6 +141,23 @@ module Administrate
             .keys
         end
 
+        def hidden_filters(dashboard)
+          return [] unless dashboard.respond_to?(:hidden_filters)
+
+          Array(dashboard.hidden_filters).map(&:to_s)
+        end
+
+        def visible_dashboard_filters(dashboard)
+          dashboard_class = dashboard.class
+          return {} unless dashboard_class.const_defined?(:COLLECTION_FILTERS, false)
+
+          dashboard_class.const_get(:COLLECTION_FILTERS, false).to_h.stringify_keys.except(*hidden_filters(dashboard))
+        end
+
+        def visible_filter_columns(dashboard, model_class)
+          association_columns(model_class) - hidden_filters(dashboard)
+        end
+
         def association_columns(model_class)
           column_names = model_class.column_names.to_set
           model_class

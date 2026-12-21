@@ -32,7 +32,15 @@ base class, is not applied to every resource. A subclass that wants one declares
 - `MCP_BASE_SCOPE` replaces the model's default scope for MCP reads, mirroring an admin controller's
   `scoped_resource`.
 - `COLLECTION_FILTERS` are published as filters; a one-argument lambda is a boolean filter, a
-  two-argument one takes a value. Foreign key columns are filterable without being declared.
+  two-argument one takes a value. Foreign key columns are filterable without being declared. A
+  filter name that is neither is refused, in `filters` and as `name:value` in `query`, rather than
+  ignored.
+- An instance method `hidden_filters`, returning filter names, hides them from the admin the
+  dashboard is built for, as a controller that hides filters from admins without a role does. A
+  hidden filter, dashboard filter or foreign key, is not listed by `admin_resource_list_resources`
+  and is refused by `admin_resource_list` as unknown. The engine builds the dashboard with `new`,
+  without arguments, while it serves the admin's call: a dashboard that depends on the admin reads
+  it from the host's own per-request state, which `instrument` or `on_tool_call` can set.
 - `mcp_action` declares a custom admin action the client may run through `admin_resource_action`,
   and `mcp_excluded_action` records one kept out on purpose. Both are described in
   [Declaring actions](../README.md#declaring-actions).

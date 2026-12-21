@@ -8,6 +8,14 @@ minor release may change behaviour a host depends on; the entry says so when it 
 
 ## [Unreleased]
 
+### Security
+
+- `admin_resource_list` and `admin_resource_list_resources` honour a dashboard's instance method
+  `hidden_filters`: a filter the dashboard hides from the admin, whether a `COLLECTION_FILTERS`
+  entry or a foreign key column, is no longer listed and is refused as unknown, in `filters` and as
+  `name:value` in `query`. Before, the engine read `COLLECTION_FILTERS` off the class and applied a
+  filter the admin's own controller hides.
+
 ## [0.9.0] - 2026-12-21
 
 ### Added

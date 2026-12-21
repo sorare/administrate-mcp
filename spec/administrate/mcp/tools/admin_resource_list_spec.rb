@@ -90,6 +90,37 @@ RSpec.describe Administrate::MCP::Tools::AdminResourceList do
 
         expect(result.content.first[:text]).to include('Unknown filters: nope')
       end
+
+      context 'when the dashboard hides a filter from this admin' do
+        before { WidgetDashboard.define_method(:hidden_filters) { %w[named admin_id] } }
+        after { WidgetDashboard.remove_method(:hidden_filters) }
+
+        it 'rejects the hidden dashboard filter as unknown' do
+          result = described_class.call(server_context:, resource: 'widget', filters: { 'named' => 'x' })
+
+          expect(result.content.first[:text]).to include('Unknown filters: named')
+          expect(result.content.first[:text]).not_to include('named,')
+        end
+
+        it 'rejects a hidden foreign key filter' do
+          result = described_class.call(server_context:, resource: 'widget', filters: { 'admin_id' => 1 })
+
+          expect(result.content.first[:text]).to include('Unknown filters: admin_id')
+        end
+
+        it 'rejects the hidden filter written into the query' do
+          result = described_class.call(server_context:, resource: 'widget', query: 'named:x')
+
+          expect(result).to be_error
+          expect(result.content.first[:text]).to include('Unknown filters: named')
+        end
+
+        it 'still applies a filter the dashboard does not hide' do
+          Widget.first.update!(status: :published)
+
+          expect(call(resource: 'widget', filters: { 'published' => true })['meta']['total_count']).to eq(1)
+        end
+      end
     end
 
     describe 'sorting' do

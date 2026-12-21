@@ -39,6 +39,15 @@ RSpec.describe Administrate::MCP::Tools::AdminResourceListResources do
         )
       end
 
+      context 'when the dashboard hides a filter from this admin' do
+        before { WidgetDashboard.define_method(:hidden_filters) { %i[named admin_id] } }
+        after { WidgetDashboard.remove_method(:hidden_filters) }
+
+        it 'does not advertise it' do
+          expect(call(resource: 'widget')['filters'].pluck('name')).to eq(%w[published])
+        end
+      end
+
       context 'with MCP_SKIPPED_ATTRIBUTES' do
         before { stub_const('WidgetDashboard::MCP_SKIPPED_ATTRIBUTES', %i[slug]) }
 

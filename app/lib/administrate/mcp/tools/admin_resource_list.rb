@@ -134,7 +134,7 @@ module Administrate
           scope = entry.scope
           scope = apply_includes(scope, dashboard)
           scope = apply_search(scope, dashboard, query) if query.present?
-          scope = apply_filters(scope, entry, filters) if filters.present?
+          scope = apply_filters(scope, entry, dashboard, filters) if filters.present?
           scope
         end
 
@@ -143,36 +143,34 @@ module Administrate
           includes.any? ? scope.preload(*includes) : scope
         end
 
-        def self.apply_filters(scope, entry, filters)
-          dashboard_filters = dashboard_collection_filters(entry.dashboard_class)
-          valid_columns = association_columns(entry.model_class)
+        def self.apply_filters(scope, entry, dashboard, filters)
+          dashboard_filters = visible_dashboard_filters(dashboard)
+          valid_columns = visible_filter_columns(dashboard, entry.model_class)
 
-          reject_unknown!('filters', filters.keys, dashboard_filters.keys.map(&:to_s) + valid_columns.to_a)
+          reject_unknown!('filters', filters.keys, dashboard_filters.keys + valid_columns.to_a)
 
           filters.each do |name, value|
-            scope = apply_single_filter(scope, name, value, dashboard_filters, valid_columns)
+            dashboard_filter = dashboard_filters[name.to_s]
+            scope =
+              if dashboard_filter
+                dashboard_filter.arity == 1 ? dashboard_filter.call(scope) : dashboard_filter.call(scope, value)
+              else
+                scope.where(name.to_s => value)
+              end
           end
           scope
         end
 
-        def self.apply_single_filter(scope, name, value, dashboard_filters, valid_columns)
-          dashboard_filter = dashboard_filters[name.to_sym]
-          if dashboard_filter
-            dashboard_filter.arity == 1 ? dashboard_filter.call(scope) : dashboard_filter.call(scope, value)
-          elsif valid_columns.include?(name.to_s)
-            scope.where(name.to_s => value)
-          else
-            scope
-          end
-        end
+        def self.reject_hidden_query_filters!(dashboard, query)
+          hidden = hidden_filters(dashboard)
+          return if hidden.empty?
 
-        def self.dashboard_collection_filters(dashboard_class)
-          return {} unless dashboard_class.const_defined?(:COLLECTION_FILTERS, false)
-
-          dashboard_class.const_get(:COLLECTION_FILTERS, false)
+          used = query.to_s.split.filter_map { |word| word[/\A([^:\s]+):/, 1] }
+          reject_unknown!('filters', used & hidden, visible_dashboard_filters(dashboard).keys)
         end
 
         def self.apply_search(scope, dashboard, query)
+          reject_hidden_query_filters!(dashboard, query)
           results = FastSearch.new(scope, dashboard, query).run
           return results if results.exists?
 
