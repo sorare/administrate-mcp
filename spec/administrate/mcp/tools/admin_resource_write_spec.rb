@@ -38,6 +38,24 @@ RSpec.describe Administrate::MCP::Tools::AdminResourceWrite do
       expect(Article.count).to eq(0)
     end
 
+    it 'reads the form once per call, for a controller that parses its params in place' do
+      allow_any_instance_of(Console::ArticlesController).to( # rubocop:disable RSpec/AnyInstance
+        receive(:resource_params).and_wrap_original do |original|
+          form = original.receiver.params[:article]
+          raise TypeError, 'no implicit conversion of Hash into String' if form[:read]
+
+          form[:read] = true
+          original.call
+        end
+      )
+
+      response = call_tool(attributes:)
+      written = call_tool(attributes:, preview_token: data_of(response)[:preview_token])
+
+      expect(data_of(response)).to include(status: 'preview')
+      expect(data_of(written)).to include(status: 'created')
+    end
+
     it 'reads back the records the form assigns to an association' do
       widgets = create_list(:widget, 2)
       arguments = { attributes: attributes.merge('widget_ids' => widgets.map(&:id)) }

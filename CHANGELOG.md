@@ -46,6 +46,12 @@ minor release may change behaviour a host depends on; the entry says so when it 
   custom route often checks nothing. Define the predicate on the policy, or point the declaration at
   the predicate that decides it with `predicate:`.
 
+### Fixed
+
+- `admin_resource_write` reads the controller's `resource_params` once per preview and once per
+  write. A controller that changes `params` in place while reading them, such as one that parses a
+  JSON field, raised on the second read, so its preview always failed and no token was issued.
+
 ## [0.9.0] - 2026-12-21
 
 ### Added

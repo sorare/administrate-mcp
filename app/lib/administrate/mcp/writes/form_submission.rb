@@ -48,6 +48,10 @@ module Administrate
           def verified_request?
             true
           end
+
+          def resource_params
+            @mcp_resource_params ||= super # rubocop:disable Naming/MemoizedInstanceVariableName
+          end
         end
 
         # Replaces the action of a preview controller by one that builds the record without saving it.
