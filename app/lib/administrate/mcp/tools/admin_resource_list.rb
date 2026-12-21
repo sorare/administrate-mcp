@@ -183,8 +183,9 @@ module Administrate
 
         def self.apply_search(scope, dashboard, query)
           reject_hidden_query_filters!(dashboard, query)
-          results = FastSearch.new(scope, dashboard, query).run
-          return [results, 'exact'] if results.exists?
+          search = FastSearch.new(scope, dashboard, query)
+          results = [search.run_on_primary_key, search.run].compact.find(&:exists?)
+          return [results, 'exact'] if results
 
           [Search.new(scope, dashboard, query).run, 'fuzzy']
         end

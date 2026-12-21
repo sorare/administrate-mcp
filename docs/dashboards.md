@@ -116,7 +116,8 @@ The `admin_resource_list` tool's `query` argument matches exactly by default, so
 or a slug does not also match every row that merely contains it. `*` is the only wildcard. The columns
 are compared as text, except a uuid column, such as an `id`:
 
-- a complete uuid is compared as a uuid, so the index on the column serves the search
+- a complete uuid is compared as a uuid, so the index on the column serves the search. When it is the primary
+  key of a record, that record is the only answer; `*<uuid>*` also finds those that hold it in a text column
 - a part of a uuid, such as `0a1b2c3d*`, is compared with the text of the column, which reads the whole table
   unless an index covers that text
 - a term no uuid can contain leaves the column out, rather than raising an error

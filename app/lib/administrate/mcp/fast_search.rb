@@ -11,6 +11,12 @@ module Administrate
         term.blank? ? '' : super
       end
 
+      def run_on_primary_key
+        return unless uuid_primary_key_first?
+
+        filter_results(@scoped_resource.left_joins(tables_to_join).where(@scoped_resource.primary_key => exact_term))
+      end
+
       def operator
         exact_term.include?('%') ? 'LIKE' : '='
       end
@@ -29,6 +35,13 @@ module Administrate
         return "LOWER(CAST(#{column} AS TEXT)) #{operator} ?" unless primary?(field)
 
         "CAST(#{column} AS TEXT) #{operator} ?"
+      end
+
+      def uuid_primary_key_first?
+        return false unless exact_term.match?(COMPLETE_UUID) && searched_columns.many?
+
+        uuid_columns = searched_columns.select { |attr, field| uuid_column?(attr, field) }
+        uuid_columns.map { |attr, _| attr.to_s } == [@scoped_resource.primary_key]
       end
 
       def primary?(field)

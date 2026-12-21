@@ -88,6 +88,71 @@ RSpec.describe Administrate::MCP::Tools::AdminResourceList do
         expect(call(resource: 'widget', query: widget.id)['meta']['total_count']).to eq(1)
       end
 
+      describe 'a complete uuid' do
+        let(:widget) { Widget.first }
+
+        def queries_of(...)
+          queries = []
+          record = ->(*, payload) { queries << payload[:sql] if payload[:sql].include?('FROM "widgets"') }
+          ActiveSupport::Notifications.subscribed(record, 'sql.active_record') { call(...) }
+          queries
+        end
+
+        it 'is looked up by the primary key alone when a record has it' do
+          expect(queries_of(resource: 'widget', query: widget.id)).to all(match(/WHERE "widgets"\."id" = \S+ LIMIT/))
+        end
+
+        it 'answers only the record it is the id of, not one that holds it in a text column' do
+          Widget.last.update!(name: widget.id)
+
+          data = call(resource: 'widget', query: widget.id)
+
+          expect(data['rows'].pluck(1)).to eq([widget.id])
+          expect(data['meta']).to include('match' => 'exact', 'total_count' => 1)
+        end
+
+        it 'finds the records that hold it in a text column when it is the id of none' do
+          uuid = SecureRandom.uuid
+          Widget.last.update!(name: uuid)
+
+          expect(call(resource: 'widget', query: uuid)['meta']).to include('match' => 'exact', 'total_count' => 1)
+        end
+
+        it 'finds every record that contains it when the query asks for it with a wildcard' do
+          Widget.where.not(id: widget.id).first.update!(name: "copy of #{widget.id}")
+
+          expect(call(resource: 'widget', query: "*#{widget.id}*")['meta']['total_count']).to eq(2)
+        end
+
+        it 'finds no record outside the scope of the admin, nor one a filter leaves out' do
+          Administrate::MCP.config.authorization = Class.new(Administrate::MCP::Authorization::Base) do
+            def scope(_admin, relation) = relation.where.not(name: 'hidden')
+          end.new
+          widget.update!(status: :published)
+
+          expect(call(resource: 'widget', query: "published:true #{widget.id}")['meta']['total_count']).to eq(1)
+          expect(call(resource: 'widget', query: "named:other #{widget.id}")['meta']['total_count']).to eq(0)
+
+          widget.update!(name: 'hidden')
+          expect(call(resource: 'widget', query: widget.id)['meta']['total_count']).to eq(0)
+        end
+
+        it 'does not reveal an id the MCP never reads' do
+          stub_const('WidgetDashboard::MCP_SKIPPED_ATTRIBUTES', %i[id])
+
+          expect(call(resource: 'widget', query: widget.id)['meta']['total_count']).to eq(0)
+        end
+
+        it 'searches every column when another uuid column is searchable' do
+          owned = create(:widget, admin: create(:admin, id: widget.id))
+          stub_const('WidgetDashboard::ATTRIBUTE_TYPES', WidgetDashboard::ATTRIBUTE_TYPES.merge(
+                                                           admin_id: Administrate::Field::String
+                                                         ))
+
+          expect(call(resource: 'widget', query: widget.id)['rows'].pluck(1)).to contain_exactly(widget.id, owned.id)
+        end
+      end
+
       it 'matches a wildcard' do
         expect(call(resource: 'widget', query: '*widget*')['meta']['total_count']).to eq(3)
       end
