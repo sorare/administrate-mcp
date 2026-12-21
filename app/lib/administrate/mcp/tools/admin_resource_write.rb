@@ -32,7 +32,7 @@ module Administrate
           'changes. Your admin roles apply as in the admin. Start from a live record of the same kind',
           '(admin_resource_show) rather than from scratch.'
         ].join(' ')
-        annotations read_only_hint: false, destructive_hint: false, open_world_hint: false
+        annotations read_only_hint: false, destructive_hint: true, open_world_hint: true
         requires_scope :write
 
         input_schema(

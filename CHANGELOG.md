@@ -91,6 +91,10 @@ minor release may change behaviour a host depends on; the entry says so when it 
   changes to attributes the call did not set under `unrequested_changes`, apart from `changes`, and
   the preview instruction asks to show them. A host controller or callback that resets a field no
   longer hides its change among the requested ones.
+- `admin_resource_write` is annotated `destructiveHint: true` and `openWorldHint: true`: an update
+  overwrites values, and the host controllers it runs can send mail or call other services. Clients
+  that confirm destructive tools now confirm it. The other tools' annotations were already right;
+  `uploads_prepare` and `report_improvement` declare none, so clients apply the cautious defaults.
 
 ### Fixed
 

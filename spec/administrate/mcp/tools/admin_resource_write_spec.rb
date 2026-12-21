@@ -8,6 +8,10 @@ RSpec.describe Administrate::MCP::Tools::AdminResourceWrite do
 
   before { Administrate::MCP.config.actions.token_store = ActiveSupport::Cache::MemoryStore.new }
 
+  it 'tells clients it can overwrite data and reach outside the server, as the host controllers it runs do' do
+    expect(described_class.annotations.to_h).to include(readOnlyHint: false, destructiveHint: true, openWorldHint: true)
+  end
+
   def call_tool(admin: self.admin, scopes: ['write'], resource: 'article', **arguments)
     described_class.call(server_context: { admin:, scopes: }, resource:, **arguments)
   end
