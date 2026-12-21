@@ -198,6 +198,28 @@ RSpec.describe Administrate::MCP::Tools::AdminResourceList do
 
         expect(result.content.first[:text]).to include('Unknown sort fields: gadgets').and include('name')
       end
+
+      it 'sorts by an attribute the scope computes in its select' do
+        Administrate::MCP.config.authorization = Class.new(Administrate::MCP::Authorization::Base) do
+          def scope(_admin, relation) = relation.select('widgets.*', 'length(widgets.name) AS name_length')
+        end.new
+        stub_const('WidgetDashboard::ATTRIBUTE_TYPES',
+                   WidgetDashboard::ATTRIBUTE_TYPES.merge(name_length: Administrate::Field::Number))
+        stub_const('WidgetDashboard::SHOW_PAGE_ATTRIBUTES', %i[id name name_length])
+        longest = create(:widget, name: 'a' * 60)
+
+        expect(call(resource: 'widget', sort: 'name_length')['rows'].first).to include(longest.id)
+      end
+
+      it 'rejects a column of a type the database has no order for' do
+        columns = Widget.columns.map { |column| column.name == 'slug' ? column.dup : column }
+        allow(columns.find { |column| column.name == 'slug' }).to receive(:type).and_return(:json)
+        allow(Widget).to receive(:columns).and_return(columns)
+
+        result = described_class.call(server_context:, resource: 'widget', sort: 'slug')
+
+        expect(result.content.first[:text]).to include('Unknown sort fields: slug')
+      end
     end
 
     describe 'expansion' do

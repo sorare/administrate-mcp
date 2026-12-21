@@ -21,6 +21,24 @@ RSpec.describe Administrate::MCP::Tools::AdminResourceShow do
       expect(call(resource: 'widget', id: widget.id, fields: %w[id name]).keys).to contain_exactly('url', 'id', 'name')
     end
 
+    describe 'a dashboard without the id on its show page' do
+      before { stub_const('WidgetDashboard::SHOW_PAGE_ATTRIBUTES', %i[name]) }
+
+      it 'answers the id, which a write needs' do
+        expect(call(resource: 'widget', id: widget.id)).to include('id' => widget.id, 'name' => widget.name)
+      end
+
+      it 'answers only the requested fields' do
+        expect(call(resource: 'widget', id: widget.id, fields: %w[name]).keys).to contain_exactly('url', 'name')
+      end
+
+      it 'leaves out an id MCP_SKIPPED_ATTRIBUTES hides' do
+        stub_const('WidgetDashboard::MCP_SKIPPED_ATTRIBUTES', %i[id])
+
+        expect(call(resource: 'widget', id: widget.id)).not_to have_key('id')
+      end
+    end
+
     it 'reports a missing record' do
       result = described_class.call(server_context:, resource: 'widget', id: SecureRandom.uuid)
 

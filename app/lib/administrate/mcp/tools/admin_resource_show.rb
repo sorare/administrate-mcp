@@ -86,11 +86,18 @@ module Administrate
 
           authorize_resource!(admin, record, :show?)
 
+          data = FieldSerializer.serialize(record, dashboard, attributes: attrs, expand: expand_set,
+                                                              resolve_getters: true, admin:)
           json_response(
-            FieldSerializer.serialize(record, dashboard, attributes: attrs, expand: expand_set, resolve_getters: true,
-                                                         admin:),
+            fields.blank? ? with_id(data, record, dashboard) : data,
             meta: ToolViews::FieldHints.meta(entry, dashboard, attrs, admin:)
           )
+        end
+
+        def self.with_id(data, record, dashboard)
+          return data if data.key?(:id) || DashboardRegistry.skipped_attributes(dashboard).include?(:id)
+
+          { url: data[:url], id: record.id, **data }
         end
 
         # Getters stay unresolved here: they are per-record work, and a batch multiplies them by up

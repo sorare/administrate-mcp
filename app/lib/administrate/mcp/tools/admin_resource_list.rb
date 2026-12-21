@@ -6,6 +6,7 @@ module Administrate
       # Lists/searches admin resources using Administrate dashboard definitions and search.
       class AdminResourceList < AdminDashboardTool
         MAX_PER_PAGE = 25
+        UNSORTABLE_TYPES = %i[json xml].freeze
         TOGGLE_FILTER_ERROR = '%<name>s takes no value: give true to apply it, or leave it out'
         MAX_EXPAND = 2
 
@@ -45,7 +46,8 @@ module Administrate
             },
             sort: {
               type: 'string',
-              description: 'Field to sort by (e.g., "created_at", "ranking"). Must be a valid dashboard attribute.'
+              description: 'Field to sort by (e.g., "created_at", "ranking"). ' \
+                           'Must be a dashboard attribute the database can sort by, such as a column.'
             },
             sort_direction: {
               type: 'string',
@@ -190,15 +192,27 @@ module Administrate
         def self.apply_sort(scope, dashboard, sort, direction)
           return scope if sort.blank?
 
-          reject_unknown!('sort fields', sort, sortable_attributes(scope.klass, dashboard))
+          reject_unknown!('sort fields', sort, sortable_attributes(scope, dashboard))
 
           safe_direction = direction.to_s == 'asc' ? :asc : :desc
           scope.order(sort.to_sym => safe_direction)
         end
 
-        def self.sortable_attributes(model_class, dashboard)
-          columns = model_class.column_names | model_class.attribute_aliases.keys
-          FieldSerializer.exposed_attributes(dashboard).select { |name| columns.include?(name.to_s) }
+        def self.sortable_attributes(scope, dashboard)
+          names = sortable_columns(scope.klass) | selected_names(scope)
+          FieldSerializer.exposed_attributes(dashboard).select { |name| names.include?(name.to_s) }
+        end
+
+        def self.sortable_columns(model_class)
+          columns = model_class.columns.reject { |column| UNSORTABLE_TYPES.include?(column.type) }.map(&:name)
+          columns + model_class.attribute_aliases.select { |_, name| columns.include?(name) }.keys
+        end
+
+        def self.selected_names(scope)
+          return [] if scope.select_values.empty?
+
+          scope.klass.with_connection { |connection| connection.select_all(scope.limit(0)).columns } -
+            scope.klass.column_names
         end
       end
     end
