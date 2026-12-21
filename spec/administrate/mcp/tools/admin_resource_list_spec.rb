@@ -211,6 +211,18 @@ RSpec.describe Administrate::MCP::Tools::AdminResourceList do
         expect(call(resource: 'widget', sort: 'name_length')['rows'].first).to include(longest.id)
       end
 
+      it 'sorts a scope that computes a select and eager loads with a condition' do
+        Administrate::MCP.config.authorization = Class.new(Administrate::MCP::Authorization::Base) do
+          def scope(_admin, relation)
+            relation.select('widgets.*', 'length(widgets.name) AS name_length')
+                    .includes(:admin).where(admins: { email: 'owner@example.com' })
+          end
+        end.new
+        owned = create(:widget, admin: create(:admin, email: 'owner@example.com'))
+
+        expect(call(resource: 'widget', sort: 'name')['rows'].pluck(1)).to eq([owned.id])
+      end
+
       it 'rejects a column of a type the database has no order for' do
         columns = Widget.columns.map { |column| column.name == 'slug' ? column.dup : column }
         allow(columns.find { |column| column.name == 'slug' }).to receive(:type).and_return(:json)

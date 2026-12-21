@@ -211,7 +211,7 @@ module Administrate
         def self.selected_names(scope)
           return [] if scope.select_values.empty?
 
-          scope.klass.with_connection { |connection| connection.select_all(scope.limit(0)).columns } -
+          scope.klass.with_connection { |connection| connection.select_all(scope.limit(0).to_sql).columns } -
             scope.klass.column_names
         end
       end
