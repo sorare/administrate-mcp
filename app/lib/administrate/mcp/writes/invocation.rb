@@ -90,13 +90,13 @@ module Administrate
             instruction: instruction(outcome),
             preview_token: PreviewToken.generate(**token_scope, fingerprint:),
             expires_in_minutes: Actions::PreviewToken.ttl / 60,
-            changes: (changes(outcome.changes.merge(association_changes(outcome.record))) if @record),
+            changes: (shown_changes(outcome) if @record),
             read_back: (read_back(outcome.record) unless @record)
           }.compact
         end
 
         def shown_changes(outcome)
-          changes(outcome.changes.merge(association_changes(outcome.record)))
+          changes(outcome.changes.merge(association_changes(outcome)))
         end
 
         def form_attribute_names
@@ -163,10 +163,11 @@ module Administrate
           association_names.index_with { |name| Array.wrap(record.public_send(name)).map(&:to_s).sort }
         end
 
-        def association_changes(record)
-          return {} unless record
+        def association_changes(outcome)
+          return {} unless outcome.record
 
-          differences(association_values(@record), association_values(record))
+          after = association_values(outcome.record).merge(outcome.association_ids.to_h.slice(*association_names))
+          differences(association_values(@record), after)
         end
 
         def submission

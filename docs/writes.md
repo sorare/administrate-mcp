@@ -36,13 +36,16 @@ attributes. It writes once, within `config.actions.preview_ttl`, and is refused 
 changed. Its single use is kept in `config.actions.token_store`, the store action tokens use, with
 the same requirements: see [Action settings](../README.md#action-settings).
 
-**A preview runs your code.** It runs the controller's before_actions, the form's attribute
-assignment and the model's validation callbacks, for real. The rolled-back transaction only undoes
-database writes on the model's own connection. It does not undo:
+**A preview writes nothing to the database.** It runs the controller's before_actions, the form's
+attribute setters and the model's validations, while Active Record refuses every INSERT, UPDATE and
+DELETE, inside a transaction it rolls back. A preview whose code writes answers an error, and
+nothing is written. Those hooks must have no side effect outside the database either: jobs, mails,
+HTTP calls and the like run for real.
 
-- jobs enqueued or mails delivered later, unless they enqueue after the transaction commits;
-- HTTP calls and other external effects;
-- writes on another database or connection, or from another thread.
+On an update, the ids of a has-many or has-many-through association (`<name>_ids`) are not assigned
+in the preview, since assigning them writes the join rows at once: the preview shows them before
+and after, and the write assigns them. A validation that reads such an association does not see
+the new ids in the preview.
 
 The preview request carries `request.env['administrate_mcp.preview'] = true` as well as
 `request.env['administrate_mcp.action']`. A controller or callback with side effects outside the

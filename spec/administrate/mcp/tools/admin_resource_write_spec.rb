@@ -270,6 +270,29 @@ RSpec.describe Administrate::MCP::Tools::AdminResourceWrite do
       expect([changes, written]).to all(eq(expected))
     end
 
+    it 'previews the records an association gains without assigning them' do
+      widget = create(:widget)
+      expect_any_instance_of(Article).not_to receive(:widget_ids=) # rubocop:disable RSpec/AnyInstance
+
+      response = call_tool(id: article.id, attributes: { 'widget_ids' => [widget.id] })
+
+      expect(data_of(response)[:changes]).to eq('widget_ids' => { before: [], after: [widget.id] })
+    end
+
+    it 'refuses a preview that writes to the database, and writes nothing' do
+      article
+      allow_any_instance_of(Article).to receive(:valid?) do # rubocop:disable RSpec/AnyInstance
+        Widget.create!(name: 'Side effect')
+        true
+      end
+
+      response = call_tool(id: article.id, attributes: { 'title' => 'Renamed' })
+
+      expect(text_of(response)).to include(format(Administrate::MCP::Writes::FormSubmission::PREVIEW_WRITE_ERROR,
+                                                  action: 'update'))
+      expect(Widget.where(name: 'Side effect')).to be_empty
+    end
+
     it 'finds the record through the base scope of its dashboard' do
       entry = Administrate::MCP::DashboardRegistry.find('article').dup
       entry.base_scope = -> { Article.where.not(id: article.id) }

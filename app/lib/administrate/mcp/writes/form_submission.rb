@@ -9,19 +9,24 @@ module Administrate
       # an admin request.
       #
       # `preview` stops short of saving: it builds the record the action would save, authorizes it and
-      # validates it, in a transaction it rolls back, so an association the assignment writes is undone
-      # too. Its request carries `request.env['administrate_mcp.preview']`. `submit` runs the action
-      # itself. Neither renders a view: the response tells how it went. A redirect saved, unless the
-      # record holds errors or the admin flashes an alert while sending elsewhere than a record; a
-      # 4xx response, or a record with errors, saved nothing; any other response may have saved.
+      # validates it, while writes to the database are refused, in a transaction it rolls back. The ids
+      # of a collection association are not assigned to an existing record, since that writes its join
+      # rows: they are only read back. Its request carries `request.env['administrate_mcp.preview']`.
+      # `submit` runs the action itself. Neither renders a view: the response tells how it went. A
+      # redirect saved, unless the record holds errors or the admin flashes an alert while sending
+      # elsewhere than a record; a 4xx response, or a record with errors, saved nothing; any other
+      # response may have saved.
       class FormSubmission
         Outcome = Struct.new(:record, :status, :errors, :warnings, :changes, :unknown_attributes, :unsaved,
-                             keyword_init: true)
+                             :association_ids, keyword_init: true)
         MISSING_PARAMETER_ERROR = 'The admin form always sends %<param>s: give it too'
         POLYMORPHIC_CLASS_ERROR = '%<name>s takes the GlobalID of a record of one of %<classes>s'
         CONSTRAINTS_ERROR = 'The route of this %<action>s does not accept the request the engine built: one of its ' \
                             'constraints refuses it, so nothing was written. Check config.actions.host and ' \
                             'config.actions.sign_in'
+        PREVIEW_WRITE_ERROR = 'The admin %<action>s of this resource writes to the database before it saves, in a ' \
+                              'before_action, an attribute setter or a validation, so it cannot be previewed. ' \
+                              'Nothing was written'
         FORBIDDEN_STATUSES = [401, 403].freeze
 
         # Prepended to the controller of one submission only.
@@ -55,16 +60,26 @@ module Administrate
 
           def update
             record = requested_resource
-            record.assign_attributes(resource_params)
-            mcp_preview_of(record)
+            params = resource_params
+            association_ids = mcp_association_ids(record.class, params)
+            record.assign_attributes(params.except(*association_ids.keys))
+            mcp_preview_of(record, association_ids)
           end
 
           private
 
-          def mcp_preview_of(record)
+          def mcp_preview_of(record, association_ids = {})
             authorize_resource(record)
-            @mcp_preview = { record:, valid: record.valid?, permitted: resource_params.keys.map(&:to_s) }
+            @mcp_preview = { record:, valid: record.valid?, permitted: resource_params.keys.map(&:to_s),
+                             association_ids: }
             head :no_content
+          end
+
+          def mcp_association_ids(model_class, params)
+            names = model_class.reflect_on_all_associations.select(&:collection?).map do |association|
+              "#{association.name.to_s.singularize}_ids"
+            end
+            params.to_h.slice(*names).transform_values { |ids| Array.wrap(ids).compact_blank.map(&:to_s).sort }
           end
         end
 
@@ -78,12 +93,16 @@ module Administrate
         def preview
           controller = build_controller(PreviewOverrides)
           outcome = nil
-          @resource.model_class.transaction(requires_new: true) do
-            dispatch(controller, preview: true)
-            outcome = preview_outcome(controller)
-            raise ActiveRecord::Rollback
+          ActiveRecord::Base.while_preventing_writes do
+            @resource.model_class.transaction(requires_new: true) do
+              dispatch(controller, preview: true)
+              outcome = preview_outcome(controller)
+              raise ActiveRecord::Rollback
+            end
           end
           outcome
+        rescue ActiveRecord::ReadOnlyError
+          Outcome.new(errors: [format(PREVIEW_WRITE_ERROR, action:)], unsaved: true)
         rescue ActionController::ParameterMissing => e
           Outcome.new(errors: [format(MISSING_PARAMETER_ERROR, param: e.param)], unsaved: true)
         end
@@ -152,7 +171,8 @@ module Administrate
             status: controller.response.status,
             errors: preview[:valid] ? [] : record.errors.full_messages,
             changes: record.changes,
-            unknown_attributes: @attributes.keys - preview[:permitted]
+            unknown_attributes: @attributes.keys - preview[:permitted],
+            association_ids: preview[:association_ids]
           )
         end
 
