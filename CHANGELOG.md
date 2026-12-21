@@ -10,6 +10,26 @@ minor release may change behaviour a host depends on; the entry says so when it 
 
 ## [0.11.0] - 2026-12-21
 
+### Added
+
+- `admin_resource_write` takes an upload for an attachment attribute its admin form sets:
+  `<attribute>_upload_id` in `attributes`, from `uploads_prepare` called with `write: "create"` or
+  `write: "update"` instead of `action`. The upload is checked and resolved as for an action (owner,
+  target, expiry, real size and content type, on a copy the client cannot overwrite), and posted to
+  the controller under the attribute's own name, as the form posts it. The preview shows the file by
+  name, size and type (`read_back`, or `changes` before and after), and its token covers the upload
+  ids. `uploads_prepare` is also published to a caller who can write such a resource. See
+  [Presigned uploads](docs/uploads.md#through-admin_resource_write).
+
+### Changed
+
+- **Behaviour change:** `admin_resource_write` refuses a value given to an attachment attribute itself, such as the JSON
+  data of a cached file, which skipped the checks of an upload: give `<attribute>_upload_id`. While uploads
+  are disabled, the attachment cannot be set through `admin_resource_write` at all. While
+  uploads are enabled, `attributes` and `attributes_schema` name an attachment by
+  `<attribute>_upload_id`; while they are disabled, they leave it out.
+- `uploads_prepare` no longer requires `action`: it takes either `action` or `write`.
+
 ## [0.10.0] - 2026-12-21
 
 ### Security
@@ -65,14 +85,6 @@ minor release may change behaviour a host depends on; the entry says so when it 
   person's explicit yes in the chat. `config.instructions` adds the host's own text after them.
 - `admin_resource_list` answers `meta.match`, `exact` or `fuzzy`, for a call with a `query`, so a
   caller can tell rows found by the partial-match fallback from exact ones.
-- `admin_resource_write` takes an upload for an attachment attribute its admin form sets:
-  `<attribute>_upload_id` in `attributes`, from `uploads_prepare` called with `write: "create"` or
-  `write: "update"` instead of `action`. The upload is checked and resolved as for an action (owner,
-  target, expiry, real size and content type, on a copy the client cannot overwrite), and posted to
-  the controller under the attribute's own name, as the form posts it. The preview shows the file by
-  name, size and type (`read_back`, or `changes` before and after), and its token covers the upload
-  ids. `uploads_prepare` is also published to a caller who can write such a resource. See
-  [Presigned uploads](docs/uploads.md#through-admin_resource_write).
 
 ### Changed
 
@@ -112,12 +124,6 @@ minor release may change behaviour a host depends on; the entry says so when it 
 - An action preview shows a text file param longer than five lines by its line and character counts
   and its first five lines, and a binary one by its size, instead of echoing it whole. A CSV of
   thousands of rows was sent back in full on every preview.
-- **Behaviour change:** `admin_resource_write` refuses a value given to an attachment attribute itself, such as the JSON
-  data of a cached file, which skipped the checks of an upload: give `<attribute>_upload_id`. While uploads
-  are disabled, the attachment cannot be set through `admin_resource_write` at all. While
-  uploads are enabled, `attributes` and `attributes_schema` name an attachment by
-  `<attribute>_upload_id`; while they are disabled, they leave it out.
-- `uploads_prepare` no longer requires `action`: it takes either `action` or `write`.
 
 ### Fixed
 
