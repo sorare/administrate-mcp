@@ -50,6 +50,10 @@ inflection acronym expects `AdministrateMCPApiKeyDashboard` where one that does 
 `AdministrateMcpApiKeyDashboard`. Name the file `administrate_mcp_api_key_dashboard.rb` and the
 class whatever your own inflections produce for it; the columns come from the engine's class.
 
+The routes above leave out `edit` and `update`. If you add them, an admin can rename a key or take its
+write access away, but gives write access to one only when `mcp_write_access_allowed?` answers `true`,
+as when creating a key.
+
 The key owner comes from `config.current_admin`, so no host code decides it twice. If your base
 controller offers Pundit's `authorize`, both actions call it.
 
@@ -57,7 +61,7 @@ controller offers Pundit's `authorize`, both actions call it.
 
 | Method | Default | Override to |
 | --- | --- | --- |
-| `mcp_write_access_allowed?` | `false` | let some admins mint write-enabled keys |
+| `mcp_write_access_allowed?` | `false` | let some admins mint write-enabled keys, or give write access to an existing one |
 | `mcp_api_key_owner` | `config.current_admin` | attribute the key to someone else |
 | `scoped_resource` | every key, newest first | show an admin only their own keys |
 

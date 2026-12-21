@@ -44,6 +44,45 @@ RSpec.describe 'the admin console a host includes', type: :request do
     end
   end
 
+  describe 'updating a key, when the host routes it' do
+    let!(:key) { create(:administrate_mcp_api_key, admin:, name: 'CI') }
+
+    def update_key(path: '/console/administrate_mcp_api_keys', **attributes)
+      patch "#{path}/#{key.id}", params: { administrate_mcp_api_key: attributes }, headers: headers
+    end
+
+    it "refuses to give it write access, which is the host's decision to grant" do
+      update_key(name: 'Deploy', write_access: '1')
+
+      expect(response).to have_http_status(:unprocessable_content)
+      expect(response.body).to include(Administrate::MCP::ApiKeysAdmin::WRITE_ACCESS_UPDATE_REFUSAL)
+      expect(key.reload).to have_attributes(name: 'CI', write_access: false)
+    end
+
+    it 'gives it write access when the host overrides the refusal' do
+      update_key(write_access: '1', path: '/console/writable_administrate_mcp_api_keys')
+
+      expect(key.reload).to be_write_access
+    end
+
+    it 'renames it' do
+      update_key(name: 'Deploy', write_access: '0')
+
+      expect(response).to redirect_to("/console/administrate_mcp_api_keys/#{key.id}")
+      expect(key.reload).to have_attributes(name: 'Deploy', write_access: false)
+    end
+
+    it 'renames one that already has write access, and can take it away' do
+      key.update!(write_access: true)
+
+      update_key(name: 'Deploy', write_access: '1')
+      expect(key.reload).to have_attributes(name: 'Deploy', write_access: true)
+
+      update_key(write_access: '0')
+      expect(key.reload).not_to be_write_access
+    end
+  end
+
   describe 'revoking a key' do
     let!(:key) { create(:administrate_mcp_api_key, admin:) }
 
