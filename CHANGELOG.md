@@ -8,6 +8,13 @@ minor release may change behaviour a host depends on; the entry says so when it 
 
 ## [Unreleased]
 
+### Security
+
+- `admin_resource_write` refuses a record whose own class is never written (the admin class,
+  `Administrate::MCP::ApiKey` or one of `config.writes.rejected_models`), even when the call names the resource
+  of its parent class. It checked only the model of the resource. This matters to a host that rejects a
+  single-table inheritance subclass and has a dashboard for the parent class.
+
 ## [0.13.0] - 2026-12-21
 
 ### Added

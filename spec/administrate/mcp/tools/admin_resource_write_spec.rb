@@ -554,6 +554,39 @@ RSpec.describe Administrate::MCP::Tools::AdminResourceWrite do
       expect(text_of(call_tool(attributes:))).to include('which the MCP never writes')
     end
 
+    context 'with a record of a rejected subclass' do
+      around do |example|
+        Article.inheritance_column = 'edit_token'
+        example.run
+      ensure
+        Article.inheritance_column = 'type'
+      end
+
+      before do
+        stub_const('RestrictedArticle', Class.new(Article))
+        Administrate::MCP.config.writes.rejected_models = ['RestrictedArticle']
+      end
+
+      it 'never writes it through the dashboard of its parent class' do
+        article = RestrictedArticle.create!(title: 'Restricted')
+
+        response = call_tool(id: article.id, attributes: { 'title' => 'Renamed' })
+
+        expect(response).to be_error
+        expect(text_of(response))
+          .to eq(format(Administrate::MCP::Writes::Resource::REJECTED_ERROR, name: 'restricted_article'))
+      end
+
+      it 'still writes a record of the parent class' do
+        article = create(:article, edit_token: 'Article')
+        arguments = { id: article.id, attributes: { 'title' => 'Renamed' } }
+
+        call_tool(**arguments, preview_token: token_for(**arguments))
+
+        expect(article.reload.title).to eq('Renamed')
+      end
+    end
+
     it 'refuses a resource whose dashboard excludes the environment' do
       stub_const('ArticleDashboard::MCP_WRITE_EXCLUDED_ENVS', %w[test])
 
