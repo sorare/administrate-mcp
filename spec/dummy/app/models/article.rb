@@ -5,6 +5,8 @@ class Article < ApplicationRecord
 
   belongs_to :author, class_name: 'Admin', optional: true
   belongs_to :subject, polymorphic: true, optional: true
+  belongs_to :featured_widget, class_name: 'Widget', primary_key: :slug, foreign_key: :featured_widget_slug,
+                               inverse_of: false, optional: true
   has_many :article_widgets, dependent: :delete_all
   has_many :widgets, through: :article_widgets
 

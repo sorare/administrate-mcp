@@ -66,6 +66,49 @@ RSpec.describe Administrate::MCP::Tools::AdminResourceWrite do
       expect(read_back['author_id']).to eq(author.id)
     end
 
+    it 'shows the bare id of a record the admin cannot show' do
+      hidden = author
+      Administrate::MCP.config.authorization = Class.new(Administrate::MCP::Authorization::Base) do
+        define_method(:authorized?) { |_admin, target, action| !(target == hidden && action == :show?) }
+      end.new
+
+      read_back = data_of(call_tool(attributes: attributes.merge('author_id' => author.id)))[:read_back]
+
+      expect(read_back['author_id']).to eq(author.id)
+    end
+
+    it 'shows the bare id of a record outside the authorization scope of the admin' do
+      Administrate::MCP.config.authorization = Class.new(Administrate::MCP::Authorization::Base) do
+        define_method(:scope) { |_admin, relation| relation.klass == Admin ? relation.none : relation }
+      end.new
+
+      read_back = data_of(call_tool(attributes: attributes.merge('author_id' => author.id)))[:read_back]
+
+      expect(read_back['author_id']).to eq(author.id)
+    end
+
+    it 'finds the record by the key the association declares' do
+      widget = create(:widget, name: 'Blue widget', slug: 'blue')
+      types = ArticleDashboard::ATTRIBUTE_TYPES.merge(featured_widget: Administrate::Field::BelongsTo)
+      stub_const('ArticleDashboard::ATTRIBUTE_TYPES', types)
+      stub_const('ArticleDashboard::FORM_ATTRIBUTES', %i[title featured_widget])
+
+      read_back = data_of(call_tool(attributes: attributes.merge('featured_widget_slug' => widget.slug)))[:read_back]
+
+      expect(read_back['featured_widget_slug']).to eq(id: 'blue', name: 'Blue widget')
+    end
+
+    it 'filters the key of an association the MCP never reads' do
+      stub_const('ArticleDashboard::MCP_SKIPPED_ATTRIBUTES', %i[author subject widgets])
+      article_attributes = attributes.merge('author_id' => author.id, 'widget_ids' => [create(:widget).id],
+                                            'subject' => create(:widget).to_global_id.to_s)
+
+      read_back = data_of(call_tool(attributes: article_attributes))[:read_back]
+
+      expect(read_back).to include('author_id' => '[FILTERED]', 'subject_id' => '[FILTERED]',
+                                   'widget_ids' => '[FILTERED]')
+    end
+
     it 'shows the bare id when the dashboard cannot name the record' do
       allow_any_instance_of(AdminDashboard).to receive(:display_resource).and_raise(NoMethodError) # rubocop:disable RSpec/AnyInstance
 
@@ -140,6 +183,21 @@ RSpec.describe Administrate::MCP::Tools::AdminResourceWrite do
       expect(changes).to eq(
         'subject_id' => { before: unlisted.id, after: { type: 'Gadget', id: gadget.id, name: 'Red gadget' } },
         'subject_type' => { before: 'ArticleWidget', after: 'Gadget' }
+      )
+    end
+
+    it 'names the new record of a polymorphic belongs_to when only its type changes' do
+      widget = create(:widget, name: 'Blue widget')
+      gadget = create(:gadget, id: widget.id, label: 'Red gadget')
+      article.update!(subject: widget)
+      arguments = { id: article.id, attributes: { 'subject' => gadget.to_global_id.to_s } }
+
+      preview = data_of(call_tool(**arguments))
+      written = data_of(call_tool(**arguments, preview_token: preview[:preview_token]))
+
+      expect([preview, written].pluck(:changes)).to all(
+        include('subject_id' => { before: { type: 'Widget', id: widget.id, name: 'Blue widget' },
+                                  after: { type: 'Gadget', id: gadget.id, name: 'Red gadget' } })
       )
     end
   end

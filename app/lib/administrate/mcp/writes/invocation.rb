@@ -244,6 +244,7 @@ module Administrate
         end
 
         def changes(changes)
+          changes = linked_records.with_relinked_keys(changes, @record)
           changes.slice(*shown_names).to_h do |name, (before, after)|
             next [name, { before: FILTERED, after: FILTERED }] if hidden?(name)
 
