@@ -8,12 +8,7 @@ module Administrate
       # answers the record the admin would create, or the changes it would make to the record, with a
       # token for those exact arguments and, for an update, that state of the record. With that token
       # it submits them to the admin for real. Every check is the admin's: the fields of its form, its
-      # policy, its validations and its controller. Only the columns behind the dashboard's attributes are
-      # shown, and an association set through the form (such as `tag_ids`) is shown as the ids before and
-      # after. An attribute the MCP never reads (MCP_SKIPPED_ATTRIBUTES, a skipped field class, an
-      # encrypted attribute) is shown as FILTERED. A belongs_to is shown with the name of the record it
-      # points to (LinkedRecords). An attachment set from an upload (Attachments) is shown by the name, size
-      # and type of its file.
+      # policy, its validations and its controller. ShownValues says what the answers show.
       class Invocation
         NO_ATTRIBUTES_ERROR = 'Give the attributes to write: attributes_schema lists those the admin form sets'
         NO_CHANGE_ERROR = 'These attributes change nothing on the record'
@@ -37,6 +32,11 @@ module Administrate
                                           'the call did not set it: show it apart, and say the yes covers it too.'
         GOES_LIVE_INSTRUCTION = 'This update makes the record live: say so in the question, and make sure the user ' \
                                 'reviewed the record first.'
+        LIVE_DATE_INSTRUCTION = 'This sets the date the record goes live, with no other step: say so, with the ' \
+                                'date, in the question, and make sure the user reviewed the whole record first.'
+        NOT_READ_BACK_INSTRUCTION = 'not_read_back lists attributes of the call that the record does not show ' \
+                                    'after setting them, as they were given: show them apart, and say that ' \
+                                    'their effect could not be checked.'
         DATA_INSTRUCTION = Actions::Invocation::DATA_INSTRUCTION
         WRITTEN_INSTRUCTION = 'Show every warning to the user.'
         UNIDENTIFIED_RECORD_INSTRUCTION = 'The admin saved it without showing which record it created: find it ' \
@@ -46,8 +46,7 @@ module Administrate
                                      'the tool with attributes: {} to get the schema of all of them.'
         MAYBE_SAVED_ERROR = 'The admin may have saved it anyway, so this preview_token is spent: look the record up ' \
                             'before previewing this write again'
-        TIMESTAMPS = %w[id created_at updated_at].freeze
-        FILTERED = '[FILTERED]'
+        FILTERED = ShownValues::FILTERED
 
         Result = Struct.new(:data, :error, keyword_init: true)
 
@@ -79,16 +78,29 @@ module Administrate
         end
 
         def preview_errors(outcome)
-          unknown = outcome.unknown_attributes.to_a
+          unknown = unknown_attributes(outcome)
           return [format(OUTSIDE_ADMIN_FORM_ERROR, names: unknown.join(', '))] if unknown.any?
           return outcome.errors if outcome.errors.any?
-          return (shown_changes(outcome).empty? ? [NO_CHANGE_ERROR] : []) if @record
+          return draft_state_errors(outcome.record) unless @record
 
-          draft_state_errors(outcome.record)
+          shown_changes(outcome).empty? && not_read_back(outcome).nil? ? [NO_CHANGE_ERROR] : []
+        end
+
+        def unknown_attributes(outcome)
+          unknown = outcome.unknown_attributes.to_a
+          unknown.empty? ? [] : unknown - shown.renamed(unknown, original, outcome.record)
+        end
+
+        def not_read_back(outcome)
+          shown.not_read_back(shown.state(original), outcome.record)
+        end
+
+        def original
+          @record || @resource.model_class.new
         end
 
         def draft_state_errors(record)
-          live = DraftState.live_attributes(record).slice(*form_attribute_names)
+          live = DraftState.live_attributes(record).slice(*form_names)
           return [] if live.empty?
 
           attributes = live.map { |name, value| "#{name} to #{value.to_json}" }.join(' and ')
@@ -104,38 +116,39 @@ module Administrate
             preview_token: PreviewToken.generate(**token_scope, fingerprint:),
             expires_in_minutes: Actions::PreviewToken.ttl / 60,
             **(@record ? split_changes(shown_changes(outcome)) : {}),
-            read_back: (read_back(outcome.record) unless @record)
+            read_back: (shown.read_back(outcome.record) unless @record),
+            not_read_back: not_read_back(outcome)
           }.compact
         end
 
         def shown_changes(outcome)
-          changes(outcome.changes.merge(association_changes(outcome)))
+          shown.preview_changes(outcome, original)
         end
 
         def split_changes(changes)
-          requested = requested_columns
+          requested = shown.requested_columns
           { changes: changes.slice(*requested), unrequested_changes: changes.except(*requested).presence }
         end
 
-        def requested_columns
-          @attributes.keys.flat_map { |name| [name, *@resource.columns_of(name)] }.uniq + attachments.given
-        end
-
-        def form_attribute_names
-          @resource.dashboard.permitted_attributes(:create).flat_map do |attribute|
-            attribute.is_a?(Hash) ? attribute.keys : attribute
-          end.map(&:to_s)
+        def form_names
+          @form_names ||= FormSchema.attribute_names(@resource.dashboard, original)
         end
 
         def instruction(outcome)
-          return "#{CREATE_INSTRUCTION} #{DATA_INSTRUCTION}" unless @record
-
           [
-            UPDATE_INSTRUCTION,
+            (@record ? UPDATE_INSTRUCTION : CREATE_INSTRUCTION),
             DATA_INSTRUCTION,
+            (NOT_READ_BACK_INSTRUCTION if not_read_back(outcome)),
+            *(update_instructions(outcome) if @record),
+            (LIVE_DATE_INSTRUCTION if DraftState.sets_live_date?(outcome.changes))
+          ].compact.join(' ')
+        end
+
+        def update_instructions(outcome)
+          [
             (UNREQUESTED_CHANGES_INSTRUCTION if split_changes(shown_changes(outcome))[:unrequested_changes]),
             (GOES_LIVE_INSTRUCTION if DraftState.goes_live?(@resource.model_class, outcome.changes))
-          ].compact.join(' ')
+          ]
         end
 
         def write
@@ -147,7 +160,7 @@ module Administrate
         end
 
         def submit
-          before = @record&.attributes&.merge(association_values(@record))
+          before = shown.state(original)
           outcome = submission.submit
           return written(outcome, before) if outcome.errors.empty?
           return invalid([*outcome.errors, MAYBE_SAVED_ERROR], outcome.record) unless outcome.unsaved
@@ -163,30 +176,27 @@ module Administrate
           data = record ? written_data(record, before) : { status: 'created', environment: }
           instruction = [
             (UNIDENTIFIED_RECORD_INSTRUCTION unless record),
+            (NOT_READ_BACK_INSTRUCTION if data[:not_read_back]),
             (WRITTEN_INSTRUCTION if outcome.warnings.present?)
           ].compact.join(' ')
           Result.new(data: data.merge(warnings: outcome.warnings.presence, instruction: instruction.presence).compact)
         end
 
         def refused_by_alert?(outcome, record, before)
-          before && record && outcome.alerts.present? &&
-            written_differences(record, before).empty?
+          @record && record && outcome.alerts.present? && !shown.changed?(before, record)
         end
 
         def written_data(record, before)
           {
-            status: before ? 'updated' : 'created',
+            status: @record ? 'updated' : 'created',
             environment:,
             id: record.id,
             record: record_summary(record),
             admin_url: FieldSerializer.admin_url_for(record),
-            **(before ? split_changes(changes(written_differences(record, before))) : {}),
-            read_back: (read_back(record) unless before)
+            **(@record ? split_changes(shown.changes(before, record)) : {}),
+            read_back: (shown.read_back(record) unless @record),
+            not_read_back: shown.not_read_back(before, record)
           }.compact
-        end
-
-        def written_differences(record, before)
-          differences(before, record.attributes.merge(association_values(record)))
         end
 
         def environment
@@ -200,31 +210,14 @@ module Administrate
           { id: record.id, name: name.truncate(Actions::Invocation::NAME_LENGTH) }
         end
 
-        def differences(before, after)
-          after.to_h { |name, value| [name, [before[name], value]] }.reject { |_, (old, new)| old == new }
-        end
-
-        def association_names
-          @association_names ||= @attributes.keys.select do |name|
-            name.end_with?('_ids') && @resource.model_class.reflect_on_association(name.delete_suffix('_ids').pluralize)
-          end
-        end
-
-        def association_values(record)
-          association_names.index_with { |name| Array.wrap(record.public_send(name)).map(&:to_s).sort }
-                           .merge(attachments.values(record))
-        end
-
-        def association_changes(outcome)
-          return {} unless outcome.record
-
-          after = association_values(outcome.record).merge(outcome.association_ids.to_h.slice(*association_names))
-          differences(association_values(@record), after)
-        end
-
         def submission
           FormSubmission.new(resource: @resource, admin: @admin, attributes: attachments.form_attributes,
                              record: @record)
+        end
+
+        def shown
+          @shown ||= ShownValues.new(resource: @resource, admin: @admin, attributes: @attributes, form_names:,
+                                     attachments:)
         end
 
         def attachments
@@ -241,47 +234,6 @@ module Administrate
 
         def invalid(errors, record = nil)
           Refusal.new(resource: @resource, attributes: @attributes, attachments:).result(errors, record || @record)
-        end
-
-        def changes(changes)
-          changes.slice(*shown_names).to_h do |name, (before, after)|
-            next [name, { before: FILTERED, after: FILTERED }] if hidden?(name)
-
-            before_type, after_type = linked_records.types(name, changes, @record)
-            [name, { before: shown_value(name, before, before_type), after: shown_value(name, after, after_type) }]
-          end
-        end
-
-        def read_back(record)
-          values = record.attributes.merge(association_values(record).compact_blank)
-          values.slice(*shown_names).compact.to_h do |name, value|
-            [name, hidden?(name) ? FILTERED : shown_value(name, value, linked_records.type_of(name, record))]
-          end
-        end
-
-        def shown_value(name, value, type)
-          linked_records.summary(name, value, type) || value(value)
-        end
-
-        def linked_records
-          @linked_records ||= LinkedRecords.new(resource: @resource, admin: @admin)
-        end
-
-        def shown_names
-          @shown_names ||= @resource.shown_columns - TIMESTAMPS + association_names + attachments.given
-        end
-
-        def hidden?(name)
-          @hidden ||= @resource.hidden_attributes.to_set
-          @hidden.include?(name)
-        end
-
-        def value(value)
-          return value.as_json unless value.acts_like?(:time)
-
-          Administrate::MCP.config.writes.time_zones.to_h do |label, zone|
-            [label.to_s, value.in_time_zone(zone).iso8601]
-          end
         end
       end
     end

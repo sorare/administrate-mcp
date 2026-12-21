@@ -14,9 +14,28 @@ minor release may change behaviour a host depends on; the entry says so when it 
   after) as `{ id, name }`, with `type` for a polymorphic one, where `name` is the
   `display_resource` of the linked model's dashboard, so the person confirming a write sees which
   record it links. The bare id stays when the linked model has no dashboard, the admin cannot list
-  that resource, the record is not found, or `display_resource` raises. A client that reads these
-  values as plain ids must read `id` from the object. See
+  that resource or show that record, the record is not found, or `display_resource` raises. A client
+  that reads these values as plain ids must read `id` from the object. See
   [What the answers show](docs/writes.md#what-the-answers-show).
+- The preview of `admin_resource_write` asks to say when a create or an update sets the date a record
+  goes live, for the columns named in `config.writes.live_dates` (`publish_at published_at`).
+- `admin_resource_show` asks `show?` about the record it found, and about the class only when it found
+  none.
+
+### Fixed
+
+- `admin_resource_write` wrote an attribute that is not a column of the record, such as a
+  `store_accessor`, a rich text or another virtual attribute, without showing it, and refused an update
+  that set nothing else as changing nothing. It now shows the attribute before and after, or lists it under
+  `not_read_back`, as given, when the record does not show it.
+- `admin_resource_write` refused an attribute of the form that the controller posts to the model under
+  another name.
+- `admin_resource_write` created a record live when only `FORM_ATTRIBUTES_NEW` sets its state.
+- `admin_resource_write` showed the foreign key, or the ids, of an association named in
+  `MCP_SKIPPED_ATTRIBUTES`. They are now `[FILTERED]`.
+- `admin_resource_list` searched the attributes named in `MCP_SKIPPED_ATTRIBUTES`, which let a wildcard
+  search find their value.
+- `admin_resource_show` answered an internal error when the `show?` of a policy reads the record.
 
 ## [0.11.0] - 2026-12-21
 

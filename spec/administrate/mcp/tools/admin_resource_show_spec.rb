@@ -54,6 +54,16 @@ RSpec.describe Administrate::MCP::Tools::AdminResourceShow do
         expect(call(resource: 'widget', id: widget.id)['id']).to eq(widget.id)
       end
 
+      it 'asks a predicate that reads the record about the record only' do
+        Administrate::MCP.config.authorization = Class.new(Administrate::MCP::Authorization::Base) do
+          def authorized?(_admin, target, action) = action != :show? || target.price.positive?
+        end.new
+
+        expect(call(resource: 'widget', id: widget.id, fields: %w[id])['id']).to eq(widget.id)
+        expect(described_class.call(server_context:, resource: 'widget', id: SecureRandom.uuid).content.first[:text])
+          .to include('not found for')
+      end
+
       it 'reports a record refused on show? as a row error in a batch' do
         Administrate::MCP.config.authorization = Class.new(Administrate::MCP::Authorization::Base) do
           def authorized?(_admin, target, _action) = !target.is_a?(Widget) || target.name != 'hidden'

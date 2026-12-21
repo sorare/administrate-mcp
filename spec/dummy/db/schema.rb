@@ -34,6 +34,8 @@ ActiveRecord::Schema[8.1].define(version: 0) do
     t.uuid :subject_id
     t.string :edit_token
     t.jsonb :subtitle
+    t.jsonb :settings
+    t.string :featured_widget_slug
     t.boolean :live, null: false, default: true
     t.jsonb :cover_data
     t.timestamps

@@ -184,7 +184,7 @@ module Administrate
           results = FastSearch.new(scope, dashboard, query).run
           return [results, 'exact'] if results.exists?
 
-          [Administrate::Search.new(scope, dashboard, query).run, 'fuzzy']
+          [Search.new(scope, dashboard, query).run, 'fuzzy']
         end
 
         def self.apply_sort(scope, dashboard, sort, direction)

@@ -7,7 +7,8 @@ module Administrate
       # whether a record is in it. A model has one when it has a boolean column named as a live flag
       # (`config.writes.live_flags`), or a state column, an enum or an AASM machine, with a draft-like
       # value (`config.writes.draft_states`). `admin_resource_write` creates such a record in that state
-      # only: going live is an update of its own.
+      # only: going live is an update of its own. A date column that makes a record live by itself
+      # (`config.writes.live_dates`) is only told apart, since it may be in the future.
       module DraftState
         class << self
           def live_attributes(record)
@@ -27,6 +28,10 @@ module Administrate
               (flags.include?(name) && !before && after == true) ||
                 (states.key?(name) && before.to_s.in?(draft_states) && !after.to_s.in?(draft_states))
             end
+          end
+
+          def sets_live_date?(changes)
+            changes.any? { |name, (_, after)| name.in?(config.live_dates) && after.present? }
           end
 
           private

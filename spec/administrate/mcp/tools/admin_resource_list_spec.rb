@@ -54,6 +54,15 @@ RSpec.describe Administrate::MCP::Tools::AdminResourceList do
     it_behaves_like 'a tool reporting resource errors', verb: 'list'
 
     describe 'search' do
+      it 'does not search an attribute the MCP never reads' do
+        stub_const('WidgetDashboard::MCP_SKIPPED_ATTRIBUTES', %i[slug])
+        Widget.first.update!(slug: 'zebra-4821')
+
+        ['zebra-4821', 'zebra-4*', 'zebra-4'].each do |query|
+          expect(call(resource: 'widget', query:)['meta']['total_count']).to eq(0), query
+        end
+      end
+
       it 'matches an exact slug' do
         widget = Widget.first
 

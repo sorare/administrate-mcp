@@ -4,7 +4,7 @@ module Administrate
   module MCP
     # Administrate's Search with exact matching by default: `*` is the only wildcard, so an id or a
     # slug does not accidentally match every row that contains it.
-    class FastSearch < Administrate::Search
+    class FastSearch < Search
       PRIMARY_COLUMN_NAMES = %i[id slug].freeze
 
       def query_template

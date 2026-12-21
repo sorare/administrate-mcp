@@ -63,8 +63,26 @@ module Administrate
           schema.merge(properties: properties.to_h)
         end
 
+        def params
+          @attributes.keys.select { |name| upload_param(name) }
+        end
+
+        def attachment?(name)
+          all_attachments.include?(name)
+        end
+
         def values(record)
           given.index_with { |attribute| record && summary(record.public_send(attribute)) }
+        end
+
+        def summary(file)
+          return unless file
+
+          {
+            'filename' => (file.try(:original_filename) || file.try(:filename))&.to_s,
+            'size' => file.try(:size) || file.try(:byte_size),
+            'mime_type' => file.try(:mime_type) || file.try(:content_type)
+          }.compact
         end
 
         private
@@ -100,16 +118,6 @@ module Administrate
 
         def form_names
           @form_names ||= FormSchema.attribute_names(@resource.dashboard, @record || @resource.model_class.new)
-        end
-
-        def summary(file)
-          return unless file
-
-          {
-            'filename' => (file.try(:original_filename) || file.try(:filename))&.to_s,
-            'size' => file.try(:size) || file.try(:byte_size),
-            'mime_type' => file.try(:mime_type) || file.try(:content_type)
-          }.compact
         end
       end
     end
