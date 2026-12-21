@@ -111,7 +111,8 @@ minor release may change behaviour a host depends on; the entry says so when it 
   used to answer `status: "updated"` with the alert as a warning.
 - A refused `admin_resource_write` no longer fails with an internal error when one attribute's schema
   raises for the record, as a registered schema proc that reads an association of a new record
-  does. That attribute is left out of `attributes_schema`; the others are described.
+  does. That attribute is left out of `attributes_schema`, its exception goes to `on_error`, and the
+  others are described.
 - A dashboard declaring `uploads:` that names no attachment attribute raises `ConfigurationError`
   instead of `ArgumentError`, so the tool still answers the configuration message.
 - An action refuses `null` for an `optional:` parameter that is not `nullable: true`. It used to

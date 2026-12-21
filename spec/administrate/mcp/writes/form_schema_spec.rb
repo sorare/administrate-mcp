@@ -10,6 +10,16 @@ RSpec.describe Administrate::MCP::Writes::FormSchema do
       expect(schema[:properties].keys).to include('title', 'body')
       expect(schema[:properties]).not_to have_key('metadata')
     end
+
+    it 'reports the exception of an attribute it leaves out to on_error' do
+      reported = []
+      Administrate::MCP.config.on_error = ->(exception) { reported << exception }
+      Administrate::MCP.config.writes.register_field('MetadataField', schema: ->(field) { field.resource.author.name })
+
+      described_class.for(ArticleDashboard.new, Article.new)
+
+      expect(reported).to contain_exactly(be_a(NoMethodError))
+    end
   end
 
   describe '.for, on the size of the schema' do

@@ -27,7 +27,8 @@ module Administrate
               next [] if only && !permitted_names(dashboard, record, action, attribute).intersect?(only)
 
               properties_of(dashboard, record, action, attribute, values)
-            rescue StandardError
+            rescue StandardError => e
+              BaseTool.report_error(e)
               []
             end
             properties = properties.to_h
@@ -42,7 +43,8 @@ module Administrate
             action = form_action(dashboard, record)
             form_attributes(dashboard, action).flat_map do |attribute|
               permitted_names(dashboard, record, action, attribute)
-            rescue StandardError
+            rescue StandardError => e
+              BaseTool.report_error(e)
               []
             end
           end
