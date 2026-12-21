@@ -17,6 +17,13 @@ Administrate::MCP::ApiKey.create!(admin:, name: 'Laptop', token_digest: Administ
 
 Only the digest is stored. Keys are read-only unless `write_access` is set.
 
+A key's `write_access`, an OAuth token's scopes and a fallback identity's scopes are what the
+credential was granted, not what its admin may do today. `config.write_access_allowed` is asked on
+every call, with the admin, and a false answer drops the `write` scope from the call, so taking
+write permission away from an admin also disarms the keys and tokens they already hold. Answer it
+from the same permission that decides who may create a write-enabled key
+(`mcp_write_access_allowed?`, see [Admin integration](admin-integration.md)).
+
 If you are migrating keys that were issued before you adopted this gem, set `api_key_token_prefix`
 to the prefix those keys already carry. The plaintext is not recoverable, only its digest and the
 first 13 characters are stored in `token_prefix`, so a changed prefix makes every existing key stop
@@ -94,8 +101,9 @@ end
 ```
 
 It reads the `Cf-Access-Jwt-Assertion` header, verifies the RS256 signature against the JWKS at
-`<team_domain>/cdn-cgi/access/certs` (cached an hour, refetched once when a key id is unknown, which
-is what a key rotation looks like), and checks the issuer and audience. `find_admin` receives the
+`<team_domain>/cdn-cgi/access/certs` (cached an hour, refetched when a key id is unknown, which is
+what a key rotation looks like, at most once a minute so forged key ids cannot flood Cloudflare
+through the server), and checks the issuer and audience. `find_admin` receives the
 lowercased email and `scopes_for` the admin it returned; returning no admin raises
 `ExternalIdentityError` with `X-Auth-Error: cloudflare_access`.
 

@@ -11,7 +11,9 @@ module Administrate
       module PreviewToken
         INVALID_ERROR = 'This preview_token was not issued for these arguments, or it expired: preview the action ' \
                         'again and ask for a new yes'
-        USED_ERROR = 'This preview_token has already run: preview the action again and ask for a new yes'
+        USED_ERROR = 'This preview_token has already run. Look up whether the action ran before anything else, as a ' \
+                     'call that timed out may have run it: preview the action again and ask for a new yes only if ' \
+                     'it did not'
         PROCESS_STORE_ERROR = 'config.actions.token_store is %<store>s, which each process keeps for itself, so a ' \
                               'preview_token could run once per process. Outside development and test, use a store ' \
                               'shared by every process serving the MCP endpoint, such as a Redis or database cache'

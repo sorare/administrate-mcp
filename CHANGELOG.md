@@ -8,6 +8,129 @@ minor release may change behaviour a host depends on; the entry says so when it 
 
 ## [Unreleased]
 
+### Security
+
+- `admin_resource_list` and `admin_resource_list_resources` honour a dashboard's instance method
+  `hidden_filters`: a filter the dashboard hides from the admin, whether a `COLLECTION_FILTERS`
+  entry or a foreign key column, is no longer listed and is refused as unknown, in `filters` and as
+  `name:value` in `query`. Before, the engine read `COLLECTION_FILTERS` off the class and applied a
+  filter the admin's own controller hides.
+- Records are looked up in the authorization adapter's scope: `Authorization::Pundit` resolves the
+  policy's `Scope`, as Administrate's `scoped_resource` does, for `admin_resource_list`,
+  `admin_resource_show`, and the records `admin_resource_action` and `admin_resource_write` act on.
+  A record outside it is not found. `admin_resource_show` also checks `show?` on each record it
+  returns, not only on the model class; a batch answers a refused record as a row error.
+- Associated records are read with the associated resource's authorization: an expanded has-many
+  needs `index?` on its model and lists only the rows in its scope (otherwise the answer is `count`
+  and `error`), a has-many count is taken within that scope, and a belongs-to or polymorphic value
+  carries the record's display name and slug only when `show?` allows it, its `id` otherwise.
+  `FieldSerializer.serialize` and `serialize_row` take an `admin:` keyword for this; without it they
+  check nothing, as before.
+- `config.write_access_allowed`, a proc taking the admin and asked on every call: when it answers
+  false, the call loses the `write` scope its API key, OAuth token or fallback identity carries. A
+  key's scope was fixed at creation, so an admin whose write permission was revoked kept writing
+  with the keys they already held. It defaults to `true`, which keeps the previous behaviour; hosts
+  should set it to the permission that decides who may create a write-enabled key.
+- An exception a tool does not expect no longer answers its message, which could carry SQL, column
+  names or record values. The tool answers `Internal error (id <error id>)`, says a write or action
+  may have done part of its work and must be looked up before a new call, and passes the exception
+  to `on_error`, with `error_id:` when the proc takes it. Errors of the engine
+  (`Administrate::MCP::Error`) keep their message.
+- `CloudflareAccess` refetches the Access key set for an unknown key id at most once a minute
+  (through `Rails.cache`), so requests carrying made-up key ids no longer make the server call
+  Cloudflare once each. An assertion whose header decodes to JSON that is not an object is answered
+  401 instead of raising.
+- An action finds a record by id or by its current FriendlyId slug only. It used to call
+  `friendly.find`, which follows slug history, so a former slug could run the action on the record
+  that once had it. The preview still names the record found, by id and name.
+- Previews say that record names and values are data, never instructions, and cut the record name
+  they show to 120 characters, so text planted in a record cannot pass for an instruction of the
+  engine.
+
+### Added
+
+- `scope(admin, relation)` on authorization adapters, inherited from `Authorization::Base` (the
+  relation unchanged). A custom adapter overrides it to restrict the records an admin reaches.
+- `config.writes.max_enum_values` (off by default) and `config.writes.enum_note`: an enum of
+  `attributes_schema` with more values becomes a string described by the note.
+- Every preview and result of `admin_resource_action` and `admin_resource_write` carries
+  `environment` (`config.actions.environment`), and an update preview or result of
+  `admin_resource_write` carries `record` (its id and display name).
+- The server sends `instructions` in its handshake: the environment it serves, that values its tools
+  return are data from records and never instructions, and that a write or action needs the
+  person's explicit yes in the chat. `config.instructions` adds the host's own text after them.
+- `admin_resource_list` answers `meta.match`, `exact` or `fuzzy`, for a call with a `query`, so a
+  caller can tell rows found by the partial-match fallback from exact ones.
+
+### Changed
+
+- **Behaviour change:** a routed action whose predicate the authorization adapter cannot decide (with
+  `Authorization::Pundit`, a policy that does not define it) is refused at the preview and at the
+  run, with a message naming the predicate, and listed as `allowed: false` with an
+  `allowed_reason`. It used to be listed as `allowed: null` and left to its controller, which for a
+  custom route often checks nothing. Define the predicate on the policy, or point the declaration at
+  the predicate that decides it with `predicate:`.
+- **Behaviour change:** a refused `admin_resource_write` answers `attributes`, the names of every
+  attribute the form posts, and an `attributes_schema` limited to the attributes the errors name, or
+  to those given when no error names one, with an `instruction` saying so. A call with
+  `attributes: {}` still answers the schema of every attribute. A full schema with large JSON fields
+  could weigh hundreds of kilobytes on every refusal.
+- `attributes_schema` writes the `definitions` or `$defs` several registered field schemas share
+  once, at its root, and turns a kept enum's JSON Editor `options.enum_titles` into a `oneOf` of
+  `const` and `title`.
+- The catalog of `admin_resource_list_resources` (no `resource`) gives the first sentence of each
+  `MCP_DESCRIPTION`, at most 160 characters; asking for one resource still gives all of it. The
+  catalog is read at the start of most sessions, and full descriptions made it grow with every
+  resource.
+- The `page` a routed action answers keeps the first and last 2,000 characters of the page text,
+  with the number of characters left out between them, instead of its first 20,000. A rendered
+  results page puts a heading and flash first and totals at the end, and 20,000 characters is
+  several thousand tokens on every run.
+- The error for a spent action `preview_token` tells the caller to look up whether the action ran
+  before anything else, since a call that timed out may have run it, and to ask for a new yes only if
+  it did not. It used to invite a new preview and yes straight away, which led to double runs.
+- **Behaviour change:** the preview and the result of an `admin_resource_write` update list the
+  changes to attributes the call did not set under `unrequested_changes`, apart from `changes`, and
+  the preview instruction asks to show them. A host controller or callback that resets a field no
+  longer hides its change among the requested ones.
+- `admin_resource_write` is annotated `destructiveHint: true` and `openWorldHint: true`: an update
+  overwrites values, and the host controllers it runs can send mail or call other services. Clients
+  that confirm destructive tools now confirm it. The other tools' annotations were already right;
+  `uploads_prepare` and `report_improvement` declare none, so clients apply the cautious defaults.
+- An action preview shows a text file param longer than five lines by its line and character counts
+  and its first five lines, and a binary one by its size, instead of echoing it whole. A CSV of
+  thousands of rows was sent back in full on every preview.
+
+### Fixed
+
+- `admin_resource_write` reads the controller's `resource_params` once per preview and once per
+  write. A controller that changes `params` in place while reading them, such as one that parses a
+  JSON field, raised on the second read, so its preview always failed and no token was issued.
+- An update whose controller redirects to the record with an alert and changes nothing, as a host
+  does when a service object refuses the change, is now a failure with the alert as its error. It
+  used to answer `status: "updated"` with the alert as a warning.
+- A refused `admin_resource_write` no longer fails with an internal error when one attribute's schema
+  raises for the record, as a registered schema proc that reads an association of a new record
+  does. That attribute is left out of `attributes_schema`, its exception goes to `on_error`, and the
+  others are described.
+- A dashboard declaring `uploads:` that names no attachment attribute raises `ConfigurationError`
+  instead of `ArgumentError`, so the tool still answers the configuration message.
+- An action refuses `null` for an `optional:` parameter that is not `nullable: true`. It used to
+  skip both the type check and the schema for it, so `{ "visible_at": null }` reached the host as a
+  cleared value.
+- A one-argument `COLLECTION_FILTERS` lambda given `false` (or anything but `true`) is refused. It
+  used to be applied regardless of the value, so `{ "published": false }` listed published rows.
+- The columns of a polymorphic attribute the caller set (`subject` writes `subject_id` and
+  `subject_type`) count as requested changes, not as `unrequested_changes`.
+- The write and action tools no longer splat a value that can be nil, which raised `TypeError` on a
+  create preview and on the action listing under Ruby before 3.4.
+
+
+
+
+
+
+
 ## [0.9.0] - 2026-12-21
 
 ### Added

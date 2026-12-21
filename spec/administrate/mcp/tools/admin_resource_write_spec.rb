@@ -8,6 +8,10 @@ RSpec.describe Administrate::MCP::Tools::AdminResourceWrite do
 
   before { Administrate::MCP.config.actions.token_store = ActiveSupport::Cache::MemoryStore.new }
 
+  it 'tells clients it can overwrite data and reach outside the server, as the host controllers it runs do' do
+    expect(described_class.annotations.to_h).to include(readOnlyHint: false, destructiveHint: true, openWorldHint: true)
+  end
+
   def call_tool(admin: self.admin, scopes: ['write'], resource: 'article', **arguments)
     described_class.call(server_context: { admin:, scopes: }, resource:, **arguments)
   end
@@ -31,11 +35,29 @@ RSpec.describe Administrate::MCP::Tools::AdminResourceWrite do
       expect(response).not_to be_error
       expect(data_of(response)).to include(
         status: 'preview',
-        instruction: Administrate::MCP::Writes::Invocation::CREATE_INSTRUCTION,
+        instruction: start_with(Administrate::MCP::Writes::Invocation::CREATE_INSTRUCTION),
         expires_in_minutes: 30,
         read_back: include('title' => 'Launch notes', 'status' => 'draft', 'metadata' => { 'tags' => %w[launch] })
       )
       expect(Article.count).to eq(0)
+    end
+
+    it 'reads the form once per call, for a controller that parses its params in place' do
+      allow_any_instance_of(Console::ArticlesController).to( # rubocop:disable RSpec/AnyInstance
+        receive(:resource_params).and_wrap_original do |original|
+          form = original.receiver.params[:article]
+          raise TypeError, 'no implicit conversion of Hash into String' if form[:read]
+
+          form[:read] = true
+          original.call
+        end
+      )
+
+      response = call_tool(attributes:)
+      written = call_tool(attributes:, preview_token: data_of(response)[:preview_token])
+
+      expect(data_of(response)).to include(status: 'preview')
+      expect(data_of(written)).to include(status: 'created')
     end
 
     it 'reads back the records the form assigns to an association' do
@@ -106,11 +128,31 @@ RSpec.describe Administrate::MCP::Tools::AdminResourceWrite do
       end
     end
 
-    it 'answers the errors of the admin with the attributes of its form' do
+    it 'answers the errors of the admin with the schema of the attributes in error and every attribute name' do
       response = call_tool(attributes: { 'body' => 'No title' })
 
       expect(response).to be_error
-      expect(data_of(response)).to include(status: 'invalid', errors: ["Title can't be blank"])
+      expect(data_of(response)).to include(
+        status: 'invalid',
+        errors: ["Title can't be blank"],
+        attributes: %w[title body status metadata published_at author_id subject internal_note passcode widget_ids
+                       subtitle],
+        attributes_schema: { type: 'object', additionalProperties: false,
+                             properties: { 'title' => { type: 'string' } } },
+        instruction: Administrate::MCP::Writes::Invocation::PARTIAL_SCHEMA_INSTRUCTION
+      )
+    end
+
+    it 'answers the schema of the given attributes when no error names one' do
+      response = call_tool(admin: create(:admin, role: 'restricted'), attributes:)
+
+      expect(data_of(response)[:attributes_schema][:properties].keys).to contain_exactly('title', 'body', 'metadata')
+    end
+
+    it 'answers the schema of every attribute of the form when given none' do
+      response = call_tool(attributes: {})
+
+      expect(data_of(response)).to include(errors: [Administrate::MCP::Writes::Invocation::NO_ATTRIBUTES_ERROR])
       expect(data_of(response)[:attributes_schema]).to eq(
         type: 'object',
         additionalProperties: false,
@@ -128,13 +170,7 @@ RSpec.describe Administrate::MCP::Tools::AdminResourceWrite do
           'subtitle' => TranslationsField::SCHEMA
         }
       )
-    end
-
-    it 'answers the attributes of the form when given none' do
-      response = call_tool(attributes: {})
-
-      expect(data_of(response)).to include(errors: [Administrate::MCP::Writes::Invocation::NO_ATTRIBUTES_ERROR])
-      expect(data_of(response)[:attributes_schema][:properties]).to include('title', 'metadata')
+      expect(data_of(response)).not_to have_key(:instruction)
     end
 
     it 'refuses an attribute the admin form does not set' do
@@ -258,6 +294,38 @@ RSpec.describe Administrate::MCP::Tools::AdminResourceWrite do
   describe 'an update' do
     let(:article) { create(:article, title: 'Draft notes') }
 
+    it 'answers an alert on the show page with nothing changed as a failure, with the alert' do
+      allow_any_instance_of(Console::ArticlesController).to( # rubocop:disable RSpec/AnyInstance
+        receive(:update) do |controller|
+          alert = 'The service refused it.'
+          controller.redirect_to("/console/articles/#{controller.params[:id]}", alert:)
+        end
+      )
+      arguments = { id: article.id, attributes: { 'title' => 'Renamed' } }
+
+      response = call_tool(**arguments, preview_token: token_for(**arguments))
+
+      expect(response).to be_error
+      expect(text_of(response)).to start_with('The service refused it.')
+      expect(data_of(response)).to include(status: 'invalid', errors: include('The service refused it.'))
+      expect(article.reload.title).to eq('Draft notes')
+    end
+
+    it 'keeps an alert on the show page of a record that changed as a warning' do
+      allow_any_instance_of(Console::ArticlesController).to( # rubocop:disable RSpec/AnyInstance
+        receive(:update) do |controller|
+          Article.find(controller.params[:id]).update!(title: 'Renamed')
+          alert = 'Saved, but not indexed.'
+          controller.redirect_to("/console/articles/#{controller.params[:id]}", alert:)
+        end
+      )
+      arguments = { id: article.id, attributes: { 'title' => 'Renamed' } }
+
+      response = call_tool(**arguments, preview_token: token_for(**arguments))
+
+      expect(data_of(response)).to include(status: 'updated', warnings: ['Saved, but not indexed.'])
+    end
+
     it 'shows the records an association gains or loses as their ids' do
       kept, dropped, added = create_list(:widget, 3)
       article.widgets = [kept, dropped]
@@ -327,10 +395,61 @@ RSpec.describe Administrate::MCP::Tools::AdminResourceWrite do
 
       expect(data_of(response)).to include(
         status: 'preview',
-        instruction: Administrate::MCP::Writes::Invocation::UPDATE_INSTRUCTION,
+        instruction: start_with(Administrate::MCP::Writes::Invocation::UPDATE_INSTRUCTION),
         changes: { 'title' => { before: 'Draft notes', after: 'Renamed' } }
       )
       expect(article.reload.title).to eq('Draft notes')
+    end
+
+    it 'names the environment and the record in the preview and the result' do
+      Administrate::MCP.config.actions.environment = 'staging'
+      arguments = { id: article.id, attributes: { 'title' => 'Renamed' } }
+
+      preview = data_of(call_tool(**arguments))
+      written = data_of(call_tool(**arguments, preview_token: preview[:preview_token]))
+
+      expect(preview).to include(environment: 'staging', record: { id: article.id, name: "Article ##{article.id}" },
+                                 instruction: include(Administrate::MCP::Writes::Invocation::DATA_INSTRUCTION))
+      expect(written).to include(environment: 'staging', record: { id: article.id, name: "Article ##{article.id}" })
+    end
+
+    it 'previews a change the call did not ask for apart, and asks to point it out' do
+      allow_any_instance_of(Console::ArticlesController).to( # rubocop:disable RSpec/AnyInstance
+        receive(:resource_params) do |controller|
+          controller.params.require(:article).permit(:title).merge(body: '')
+        end
+      )
+      article.update!(body: 'Long text')
+      arguments = { id: article.id, attributes: { 'title' => 'Renamed' } }
+
+      data = data_of(call_tool(**arguments))
+
+      expect(data).to include(
+        changes: { 'title' => { before: 'Draft notes', after: 'Renamed' } },
+        unrequested_changes: { 'body' => { before: 'Long text', after: '' } },
+        instruction: include(Administrate::MCP::Writes::Invocation::UNREQUESTED_CHANGES_INSTRUCTION)
+      )
+      expect(data_of(call_tool(**arguments, preview_token: data[:preview_token]))).to include(
+        status: 'updated', unrequested_changes: { 'body' => { before: 'Long text', after: '' } }
+      )
+    end
+
+    it 'counts the columns of a polymorphic attribute it was given as requested changes' do
+      widget = create(:widget)
+
+      data = data_of(call_tool(id: article.id, attributes: { 'subject' => widget.to_global_id.to_s }))
+
+      expect(data[:changes].keys).to contain_exactly('subject_id', 'subject_type')
+      expect(data).not_to have_key(:unrequested_changes)
+    end
+
+    it 'counts an association it was given by ids as a requested change' do
+      widget = create(:widget)
+
+      data = data_of(call_tool(id: article.id, attributes: { 'widget_ids' => [widget.id] }))
+
+      expect(data[:changes].keys).to eq(['widget_ids'])
+      expect(data).not_to have_key(:unrequested_changes)
     end
 
     it 'updates the record through the admin controller with the token of the preview' do
@@ -440,6 +559,18 @@ RSpec.describe Administrate::MCP::Tools::AdminResourceWrite do
 
       expect(text_of(response)).to eq(format(Administrate::MCP::Writes::Resource::NOT_ROUTED_ERROR,
                                              action: 'create', name: 'gadget'))
+    end
+
+    it 'does not find a record outside the scope the authorization adapter gives the admin' do
+      article = create(:article)
+      Administrate::MCP.config.authorization = Class.new(Administrate::MCP::Authorization::Base) do
+        def scope(_admin, relation) = relation.none
+      end.new
+
+      response = call_tool(id: article.id, attributes: { 'title' => 'Renamed' })
+
+      expect(text_of(response)).to eq(format(Administrate::MCP::Writes::Resource::NOT_FOUND_ERROR,
+                                             resource: 'article', id: article.id))
     end
 
     it 'refuses a name that is no admin resource' do

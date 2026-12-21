@@ -15,6 +15,7 @@ Administrate::MCP.configure do |c|
   c.admin_foreign_key = :administrator_id
   c.current_admin = ->(controller) { controller.send(:warden)&.authenticate(scope: :administrator) }
   c.admin_active = ->(admin) { admin.admin? && admin.anonymized_at.nil? }
+  c.write_access_allowed = ->(admin) { AdministratorPolicy.new(admin, admin).mcp_write? }
   c.sign_in = lambda do |controller|
     controller.send(:store_location_for, :administrator, controller.request.fullpath)
     controller.redirect_to(controller.main_app.new_administrator_session_path)
@@ -89,6 +90,7 @@ class Configuration
 
   attr_accessor :server_name,
                 :server_version,
+                :instructions,
                 :issuer,
                 :admin_origin,
                 :current_admin,
@@ -124,6 +126,7 @@ class Configuration
   def assign_identity
     @server_name = 'administrate_mcp'
     @server_version = VERSION
+    @instructions = nil
     @issuer = nil
     @admin_origin = nil
     @current_admin = ->(_controller) {}
@@ -180,10 +183,12 @@ end
 | --------------------------- | ---------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `server_name`               | `'administrate_mcp'`               | Name reported in the MCP handshake                                                                                                                                               |
 | `server_version`            | the gem version                    | Version reported in the handshake                                                                                                                                                |
+| `instructions`              | `nil`                              | Text (or a callable returning it) added after the engine's own server `instructions`, which name the environment, say that record text is data, and that a write needs a yes |
 | `issuer`                    | `nil`                              | MCP origin. String or a proc taking the request                                                                                                                                  |
 | `admin_origin`              | `nil`                              | Admin origin, where the consent screen lives. String or proc                                                                                                                     |
 | `current_admin`             | returns `nil`                      | Proc taking the OAuth controller, returning the signed-in admin                                                                                                                  |
 | `admin_active`              | `true`                             | Proc taking the authenticated admin. Return false and the call is refused with 401 `inactive_admin`, so a credential does not outlive the person's admin status                  |
+| `write_access_allowed`      | `true`                             | Proc taking the authenticated admin. Return false and the call loses the `write` scope, whatever its API key, OAuth token or fallback identity was granted, so revoking an admin's write permission takes effect on keys and tokens already issued |
 | `identity_fallback`         | returns `nil`                      | Proc taking the request, returning an `Authentication::Identity` or nil, consulted when no credential the engine issued matched                                                  |
 | `oauth`                     | `true`                             | Whether the engine serves its own OAuth 2.1 server. False draws no OAuth routes and never looks an access token up                                                               |
 | `sign_in`                   | `nil` (renders 401)                | Proc taking the OAuth controller, sending an anonymous visitor to sign in                                                                                                        |
@@ -198,7 +203,7 @@ end
 | `instrument`                | yields                             | Around hook `(tool_name:, admin:, &block)`                                                                                                                                       |
 | `on_tool_call`              | no-op                              | Audit hook `(tool_name:, admin:, arguments:, scopes:)`, after the permission checks                                                                                              |
 | `on_feedback`               | no-op                              | Called with each `FeedbackReport`, whether or not it was persisted                                                                                                               |
-| `on_error`                  | no-op                              | Called with an exception the engine swallowed, so you can report it                                                                                                              |
+| `on_error`                  | no-op                              | Called with an exception the engine swallowed, so you can report it. A proc that takes `error_id:` also gets the id the tool error names, for a tool that raised                |
 | `allow_localhost_redirects` | `true`                             | Whether loopback OAuth redirect URIs are accepted. Inert when `oauth` is false                                                                                                   |
 | `api_key_token_prefix`      | `'amcp_'`                          | Prefix that marks a bearer token as an API key. Cannot be blank                                                                                                                  |
 | `default_client_name`       | `'MCP Client'`                     | Name given to a dynamically registered client that sends no `client_name`. Inert when `oauth` is false                                                                           |
@@ -220,7 +225,15 @@ end
 
 `Authorization::Permissive` grants every action to every authenticated admin. `Authorization::Pundit`
 runs the policy for the resource exactly as the Administrate UI does: `index?` to list, `show?` to
-read, and the action's own predicate for a write action.
+read, and the action's own predicate for a write action. `show?` is checked on the model class to
+reach the resource and then on each record read. Every record the tools list, read, act on or write
+is looked up in the policy's `Scope` (`resolve`, as Administrate's `scoped_resource`), within the
+dashboard's `MCP_BASE_SCOPE`; a policy without a `Scope` leaves the relation as it is.
+
+Associated records follow the same rules. A has-many is counted and expanded within the associated
+resource's scope, and expanding one needs `index?` on its model, or the answer carries `count` and
+an `error` instead of `items`. A belongs-to or polymorphic value shows the associated record's
+display name and slug only when `show?` allows that record; otherwise it is its `id` alone.
 
 Both inherit `authorize_roles!` from `Authorization::Base`: a tool's `requires_roles` (or
 `default_required_roles`) is checked with `admin.can_access?(*roles)`. An admin class that does not
@@ -231,13 +244,14 @@ through. Clear `default_required_roles`, give the class the method, or override 
 not a privileged action, so it stays open to any authenticated admin regardless of
 `default_required_roles`.
 
-Write your own by answering three methods:
+Write your own by answering these methods:
 
 ```ruby
 class MyAuthorization < Administrate::MCP::Authorization::Base
   def authorize!(admin, record_or_class, action); end     # raise Administrate::MCP::UnauthorizedError, see Errors
   def authorized?(admin, record_or_class, action); end    # true / false
   def authorize_roles!(admin, roles); end                 # optional, inherited
+  def scope(admin, relation); end                         # optional, inherited: the relation unchanged
 end
 ```
 
@@ -256,7 +270,7 @@ which the client shows and can act on.
 | The tool's `requires_roles` (or `default_required_roles`), checked by `authorize_roles!` | 403 | Same as a missing scope, for now ([#11](https://github.com/sorare/administrate-mcp/issues/11)) |
 | A resource the admin may not list or read, an action whose predicate or adapter refuses it, a routed action whose controller refuses the admin | 200 | Tool error with the refusal message |
 | An unknown resource, record, action or parameter, a value of the wrong type, an action excluded from this environment | 200 | Tool error with the message, so the caller can correct the call |
-| Anything else a tool raises | 200 | Tool error `Internal error: <message>` |
+| Anything else a tool raises | 200 | Tool error `Internal error (id <error id>): ...`, without the exception's message; the exception goes to `on_error` with that id |
 
 Three exceptions decide this, all under `Administrate::MCP`:
 

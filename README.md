@@ -319,7 +319,7 @@ uses in the controller, as for a form.
 | --- | --- |
 | `description:` | Shown to the client in the action's schema |
 | `optional: true` | The parameter may be left out; parameters are required by default |
-| `nullable: true` | The parameter takes `null`: its schema type becomes `[type, "null"]`, and an `enum:` includes `null`. A `run` block receives `nil`, and a routed action's controller an empty value, as a form posts a cleared field. A nullable parameter that is not `optional:` must still be given, as a value or `null`. Not for `:file` |
+| `nullable: true` | The parameter takes `null`: its schema type becomes `[type, "null"]`, and an `enum:` includes `null`. A `run` block receives `nil`, and a routed action's controller an empty value, as a form posts a cleared field. A nullable parameter that is not `optional:` must still be given, as a value or `null`. Any other parameter refuses `null`, an `optional:` one included: leave it out instead. Not for `:file` |
 | `enum:` | The values the parameter accepts; any other is refused |
 | `items:` | The type of an array's elements: `items: :string`, or `items: { type: :string, enum: %w[a b] }`. `items: :file` takes several files |
 | `filename:` | For a `:file` parameter, the file name given to a file sent as plain text (`<param>.txt` by default) |
@@ -334,8 +334,8 @@ and `preview_token`.
 
 1. **List.** Without `action`, the tool lists the resource's actions: name, description, whether it
    runs on one record or on the resource, `reversible`, the JSON schema of its params, and
-   `allowed`, what `config.authorization` says for this admin (`null` when it cannot tell, see
-   [Authorization](#authorization)). With an `id`, it lists only the actions on one record.
+   `allowed`, what `config.authorization` says for this admin (`false` with an `allowed_reason`
+   when the adapter cannot decide the predicate, see [Authorization](#authorization)). With an `id`, it lists only the actions on one record.
    Without an `id`, a member action's predicate gets the model class; a predicate that needs a
    record and raises on the class is listed as `allowed: null` with an `allowed_reason`, and the
    other actions are listed as usual. The preview, which takes the `id`, checks it on the record.
@@ -346,6 +346,7 @@ and `preview_token`.
    ```json
    {
      "status": "preview",
+     "environment": "production",
      "resource": "order",
      "action": "refund",
      "description": "Refund the order to the card it was paid with, and email the customer.",
@@ -358,7 +359,9 @@ and `preview_token`.
    }
    ```
 
-   The instruction tells the client to show the preview and wait for an explicit yes.
+   The instruction tells the client to show the preview and wait for an explicit yes. A text file
+   param longer than five lines is shown by its `lines`, `characters` and `first_lines`, and a
+   binary one by its `bytes`; the run still receives the whole file.
 3. **Run.** The client calls again with the exact same arguments and the `preview_token`. The token
    is signed for this admin, this action and these arguments (the order of the top-level arguments
    may differ, nothing else), expires after `config.actions.preview_ttl`, and runs once: it is
@@ -377,7 +380,8 @@ and `preview_token`.
 
    A routed action answers its flash notices as `messages`, the `file` it sends (`filename`,
    `content_type`, `size`, and `content` for a text file up to 20 KB), or the text of the `page` it
-   renders. A `run` block answers the `data` of an `ActionResult`; see
+   renders: its first and last 2,000 characters, with the count of those left out between them,
+   when it is longer. A `run` block answers the `data` of an `ActionResult`; see
    [Returning data from an action](docs/dashboards.md#returning-data-from-an-action).
 
 Every call, previews included, goes through `config.on_tool_call` and `config.instrument` like any
@@ -455,7 +459,9 @@ end
 ### Actions with a `run` block
 
 The block receives `admin:` and `params:`, and `record:` for a member action, which the engine loads
-by id or slug from the resource's `MCP_BASE_SCOPE`, as the read tools do. `params` holds only the declared parameters, with their JSON types, file params as
+by id, or by its current FriendlyId slug, from the resource's `MCP_BASE_SCOPE`. Unlike the read
+tools, an action never follows slug history: a former slug that now belongs to nothing, or that
+another record took over, does not find the record that had it. `params` holds only the declared parameters, with their JSON types, file params as
 uploaded files and uploads resolved; read it with symbol or string keys. The block runs with the
 declaration as `self`, so call your services by their constant.
 
@@ -479,11 +485,13 @@ see [Returning data from an action](docs/dashboards.md#returning-data-from-an-ac
   record for a member action, or against a new instance of the model for a collection action, as
   Administrate does for `new` and `create`. A refusal is a tool error, at the preview and at the
   run, never an HTTP 403: see [Errors](docs/configuration.md#errors).
-- A routed action is authorized by its controller. The engine checks the predicate itself only when
-  the adapter can decide it: always with `Authorization::Permissive`, and with
-  `Authorization::Pundit` when the policy defines the predicate, against the record or the model
-  class. Otherwise the listing says `allowed: null` and the controller decides at the run. A custom
-  adapter answers `defines?(admin, record_or_class, predicate)` to say which predicates it decides.
+- A routed action is authorized by its controller, and by the engine first: it checks the predicate
+  through the adapter, against the record or the model class. When the adapter cannot decide it,
+  such as `Authorization::Pundit` with a policy that does not define the predicate, the engine
+  refuses the action at the preview and at the run, and the listing says `allowed: false` with the
+  reason. Define the predicate on the policy, or name the one that decides it with `predicate:`. A
+  custom adapter answers `defines?(admin, record_or_class, predicate)` to say which predicates it
+  decides.
 
 ### Action settings
 
@@ -520,7 +528,9 @@ rather than let a token run twice.
 `excluded_envs: %w[production]` keeps an action out of the listing and refuses it in those
 environments, for an action meant for a staging or test environment only. The environment is
 `config.actions.environment`, `Rails.env` by default; set it when several deployments share a Rails
-environment.
+environment. The same name is the `environment` of every preview and result of
+`admin_resource_action` and `admin_resource_write`, and the server's `instructions` start with it,
+so a client connected to several deployments can tell them apart: give each a distinct name.
 
 ### Keeping every custom route decided
 

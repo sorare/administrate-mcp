@@ -27,6 +27,82 @@ RSpec.describe Administrate::MCP::Tools::AdminResourceShow do
       expect(result.content.first[:text]).to include('not found for')
     end
 
+    describe 'authorization of the record' do
+      let!(:other) { create(:widget) }
+
+      it 'does not find a record outside the scope the authorization adapter gives the admin' do
+        Administrate::MCP.config.authorization = Class.new(Administrate::MCP::Authorization::Base) do
+          def scope(_admin, relation) = relation.where.not(name: 'hidden')
+        end.new
+        other.update!(name: 'hidden')
+
+        result = described_class.call(server_context:, resource: 'widget', id: other.id)
+
+        expect(result.content.first[:text]).to include('not found for')
+      end
+
+      it 'checks show? on the record itself' do
+        Administrate::MCP.config.authorization = Class.new(Administrate::MCP::Authorization::Base) do
+          def authorized?(_admin, target, _action) = !target.is_a?(Widget) || target.name != 'hidden'
+        end.new
+        other.update!(name: 'hidden')
+
+        result = described_class.call(server_context:, resource: 'widget', id: other.id)
+
+        expect(result.error?).to be(true)
+        expect(result.content.first[:text]).to include('not authorized to show')
+        expect(call(resource: 'widget', id: widget.id)['id']).to eq(widget.id)
+      end
+
+      it 'reports a record refused on show? as a row error in a batch' do
+        Administrate::MCP.config.authorization = Class.new(Administrate::MCP::Authorization::Base) do
+          def authorized?(_admin, target, _action) = !target.is_a?(Widget) || target.name != 'hidden'
+        end.new
+        other.update!(name: 'hidden')
+
+        rows = call(resource: 'widget', id: [widget.id, other.id], fields: %w[id])['rows']
+
+        expect(rows.first.last).to eq(widget.id)
+        expect(rows.last).to include('id' => other.id, 'error' => include('not authorized'))
+      end
+    end
+
+    describe 'associated records the admin may not read' do
+      before { create(:gadget, widget:, label: 'Dial') }
+
+      it 'refuses to expand an association whose resource the admin may not list' do
+        Administrate::MCP.config.authorization = Class.new(Administrate::MCP::Authorization::Base) do
+          def authorized?(_admin, target, action) = !(target == Gadget && action == :index?)
+        end.new
+
+        gadgets = call(resource: 'widget', id: widget.id, fields: %w[id], expand: %w[gadgets])['gadgets']
+
+        expect(gadgets).to eq('count' => 1, 'error' => 'You are not authorized to list gadget')
+      end
+
+      it 'expands only the associated records in the scope of the admin' do
+        create(:gadget, widget:, label: 'Knob')
+        Administrate::MCP.config.authorization = Class.new(Administrate::MCP::Authorization::Base) do
+          def scope(_admin, relation) = relation.klass == Gadget ? relation.where(label: 'Dial') : relation
+        end.new
+
+        gadgets = call(resource: 'widget', id: widget.id, fields: %w[id], expand: %w[gadgets])['gadgets']
+
+        expect(gadgets['count']).to eq(1)
+        expect(gadgets['items'].pluck('label')).to eq(%w[Dial])
+      end
+
+      it 'gives only the id of an associated record the admin may not show' do
+        gadget = Gadget.first
+        Administrate::MCP.config.authorization = Class.new(Administrate::MCP::Authorization::Base) do
+          def authorized?(_admin, target, action) = !(target.is_a?(Widget) && action == :show? && target.name == 'x')
+        end.new
+        widget.update!(name: 'x')
+
+        expect(call(resource: 'gadget', id: gadget.id)['widget']).to eq('id' => widget.id)
+      end
+    end
+
     it 'finds a record the model default scope hides, through MCP_BASE_SCOPE' do
       archived = create(:widget, status: :archived)
 

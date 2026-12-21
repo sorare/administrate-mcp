@@ -27,15 +27,15 @@ module Administrate
             if declared == true
               return attachments.index_with({}) if attachments.any?
 
-              raise ArgumentError, "#{dashboard_class.name} #{action_name}: uploads: true, but the dashboard has " \
-                                   'no attachment attribute'
+              raise ConfigurationError, "#{dashboard_class.name} #{action_name}: uploads: true, but the dashboard " \
+                                        'has no attachment attribute'
             end
 
             unknown = declared.keys - attachments
             return declared if unknown.empty?
 
-            raise ArgumentError, "#{dashboard_class.name} #{action_name}: uploads: names #{unknown.join(', ')}, " \
-                                 'which are not attachment attributes'
+            raise ConfigurationError, "#{dashboard_class.name} #{action_name}: uploads: names #{unknown.join(', ')}, " \
+                                      'which are not attachment attributes'
           end
 
           def param_schemas(definition)

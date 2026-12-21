@@ -47,7 +47,7 @@ module Administrate
         class << self
           def execute(admin:, resource:, action: nil, id: nil, params: nil, preview_token: nil)
             entry = Actions.entry!(resource)
-            record = Actions.find_record!(entry, id) if id.present?
+            record = Actions.find_record!(entry, id, admin:) if id.present?
             return json_response(listing(admin, entry, record), structured: true) if action.blank?
 
             result = Actions::Invocation.new(action: Actions.find!(entry, action), admin:, params: params || {},
@@ -91,7 +91,12 @@ module Administrate
           end
 
           def allowance(admin, action, record)
-            { allowed: action.allowed_for(admin, action.member? ? record : nil) }
+            target = action.member? ? record : nil
+            allowed = action.allowed_for(admin, target)
+            return { allowed: } unless allowed.nil?
+
+            reason = Actions::Invocation.refusal(action, action.authorization_target(target), undecided: true)
+            { allowed: false, allowed_reason: reason }
           rescue Administrate::MCP::Error
             raise
           rescue StandardError

@@ -3,6 +3,8 @@
 require 'webmock/rspec'
 
 RSpec.describe Administrate::MCP::CloudflareAccess do
+  include ActiveSupport::Testing::TimeHelpers
+
   subject(:access) { described_class.new(team_domain:, audience:, find_admin:, **scopes) }
 
   let(:admin) { create(:admin) }
@@ -30,7 +32,7 @@ RSpec.describe Administrate::MCP::CloudflareAccess do
     WebMock.stub_request(:get, certs_url).to_return(*responses)
   end
 
-  before { Rails.cache.delete(certs_url) }
+  before { Rails.cache.delete_matched(/cdn-cgi/) }
 
   describe '#call' do
     context 'with a valid assertion' do
@@ -134,6 +136,51 @@ RSpec.describe Administrate::MCP::CloudflareAccess do
     context 'with a malformed assertion' do
       it 'returns nil' do
         expect(access.call(request_with('not-a-jwt'))).to be_nil
+      end
+    end
+
+    context 'with a header that decodes to JSON but not to an object' do
+      it 'returns nil' do
+        ['[1]', '"kid"', '42', 'null'].each do |header|
+          assertion = "#{Base64.urlsafe_encode64(header, padding: false)}.e30.sig"
+
+          expect(access.call(request_with(assertion))).to be_nil
+        end
+      end
+    end
+
+    context 'with assertions naming unknown keys, one after another' do
+      let(:assertions) do
+        Array.new(3) { |index| sign(key: OpenSSL::PKey::RSA.generate(2048), kid: "unknown-#{index}") }
+      end
+
+      before do
+        stub_certs([jwk.export])
+        Rails.cache.clear
+      end
+
+      around do |example|
+        cache = Rails.cache
+        Rails.cache = ActiveSupport::Cache::MemoryStore.new
+        example.run
+      ensure
+        Rails.cache = cache
+      end
+
+      it 'refetches the key set at most once per interval' do
+        assertions.each { |assertion| access.call(request_with(assertion)) }
+
+        expect(WebMock).to have_requested(:get, certs_url).twice
+      end
+
+      it 'refetches it again once the interval passed' do
+        access.call(request_with(assertions.first))
+
+        travel described_class::REFRESH_INTERVAL + 1.second do
+          access.call(request_with(assertions.second))
+        end
+
+        expect(WebMock).to have_requested(:get, certs_url).times(3)
       end
     end
 

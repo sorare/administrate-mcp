@@ -60,8 +60,8 @@ module Administrate
             end
         end
 
-        def find_record!(entry, id)
-          scope = entry.scope
+        def find_record!(entry, id, admin:)
+          scope = Administrate::MCP.config.authorization.scope(admin, entry.scope)
           record = scope.find_by(id:) || friendly_find(scope, id)
           raise InvalidArgumentError, format(NOT_FOUND_ERROR, resource: entry.model_class.name, id:) unless record
 
@@ -78,11 +78,9 @@ module Administrate
         end
 
         def friendly_find(scope, id)
-          return nil unless scope.respond_to?(:friendly)
+          return nil unless scope.klass.respond_to?(:friendly_id_config)
 
-          scope.friendly.find(id)
-        rescue ActiveRecord::RecordNotFound
-          nil
+          scope.find_by(scope.klass.friendly_id_config.query_field => id.to_s)
         end
       end
     end

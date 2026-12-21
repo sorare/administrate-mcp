@@ -39,10 +39,12 @@ module Administrate
 
       attr_accessor :server_name,
                     :server_version,
+                    :instructions,
                     :issuer,
                     :admin_origin,
                     :current_admin,
                     :admin_active,
+                    :write_access_allowed,
                     :identity_fallback,
                     :oauth,
                     :sign_in,
@@ -82,10 +84,12 @@ module Administrate
       def assign_identity
         @server_name = 'administrate_mcp'
         @server_version = VERSION
+        @instructions = nil
         @issuer = nil
         @admin_origin = nil
         @current_admin = ->(_controller) {}
         @admin_active = ->(_admin) { true }
+        @write_access_allowed = ->(_admin) { true }
         @identity_fallback = ->(_request) {}
         @oauth = true
         @sign_in = nil

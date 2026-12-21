@@ -26,6 +26,10 @@ module Administrate
           Administrate::MCP.config.authorization.authorized?(admin, model_class, action)
         end
 
+        def admin_scope(admin, entry)
+          Administrate::MCP.config.authorization.scope(admin, entry.scope)
+        end
+
         # The adapter is the host's and raises a plain UnauthorizedError. Re-raised here so a denial on
         # one resource reaches the caller as a tool error instead of a 403 on the whole response. A
         # message the host wrote is kept, since it may say why; the adapters' generic one adds nothing.
@@ -33,8 +37,9 @@ module Administrate
           Administrate::MCP.config.authorization.authorize!(admin, model_class, action)
         rescue UnauthorizedError => e
           verb = ACTION_VERBS.fetch(action.to_sym) { action.to_s.delete_suffix('?') }
-          message = "Resource `#{model_class.name.underscore}` exists but you are not authorized to #{verb} it."
-          reason = e.message unless e.message == Authorization::Base.denial_message(action, model_class.name)
+          class_name = (model_class.is_a?(Class) ? model_class : model_class.class).name
+          message = "Resource `#{class_name.underscore}` exists but you are not authorized to #{verb} it."
+          reason = e.message unless e.message == Authorization::Base.denial_message(action, class_name)
           raise ResourceForbiddenError, [message, reason].compact.join(' ')
         end
 
@@ -139,6 +144,23 @@ module Administrate
             .attribute_types
             .select { |_, spec| FieldSerializer.expandable_field?(FieldSerializer.resolve_field_class(spec)) }
             .keys
+        end
+
+        def hidden_filters(dashboard)
+          return [] unless dashboard.respond_to?(:hidden_filters)
+
+          Array(dashboard.hidden_filters).map(&:to_s)
+        end
+
+        def visible_dashboard_filters(dashboard)
+          dashboard_class = dashboard.class
+          return {} unless dashboard_class.const_defined?(:COLLECTION_FILTERS, false)
+
+          dashboard_class.const_get(:COLLECTION_FILTERS, false).to_h.stringify_keys.except(*hidden_filters(dashboard))
+        end
+
+        def visible_filter_columns(dashboard, model_class)
+          association_columns(model_class) - hidden_filters(dashboard)
         end
 
         def association_columns(model_class)

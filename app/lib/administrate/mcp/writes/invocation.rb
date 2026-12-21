@@ -31,11 +31,17 @@ module Administrate
                              'exact same arguments and this preview_token only after their explicit yes, given ' \
                              'after this preview. Any change to the arguments, or to the record in the meantime, ' \
                              'needs a new preview and a new yes.'
+        UNREQUESTED_CHANGES_INSTRUCTION = 'unrequested_changes lists what the admin would also change although ' \
+                                          'the call did not set it: show it apart, and say the yes covers it too.'
         GOES_LIVE_INSTRUCTION = 'This update makes the record live: say so in the question, and make sure the user ' \
                                 'reviewed the record first.'
+        DATA_INSTRUCTION = Actions::Invocation::DATA_INSTRUCTION
         WRITTEN_INSTRUCTION = 'Show every warning to the user.'
         UNIDENTIFIED_RECORD_INSTRUCTION = 'The admin saved it without showing which record it created: find it ' \
                                           'with admin_resource_list before anything else, and never create it again.'
+        PARTIAL_SCHEMA_INSTRUCTION = 'attributes_schema describes only the attributes in error, or those given when ' \
+                                     'no error names one; attributes names every attribute the admin form sets. Call ' \
+                                     'the tool with attributes: {} to get the schema of all of them.'
         MAYBE_SAVED_ERROR = 'The admin may have saved it anyway, so this preview_token is spent: look the record up ' \
                             'before previewing this write again'
         TIMESTAMPS = %w[id created_at updated_at].freeze
@@ -87,16 +93,27 @@ module Administrate
         def preview_data(outcome)
           {
             status: 'preview',
+            environment:,
+            record: record_summary(@record),
             instruction: instruction(outcome),
             preview_token: PreviewToken.generate(**token_scope, fingerprint:),
             expires_in_minutes: Actions::PreviewToken.ttl / 60,
-            changes: (shown_changes(outcome) if @record),
+            **(@record ? split_changes(shown_changes(outcome)) : {}),
             read_back: (read_back(outcome.record) unless @record)
           }.compact
         end
 
         def shown_changes(outcome)
           changes(outcome.changes.merge(association_changes(outcome)))
+        end
+
+        def split_changes(changes)
+          requested = requested_columns
+          { changes: changes.slice(*requested), unrequested_changes: changes.except(*requested).presence }
+        end
+
+        def requested_columns
+          @attributes.keys.flat_map { |name| [name, *@resource.columns_of(name)] }.uniq
         end
 
         def form_attribute_names
@@ -106,10 +123,14 @@ module Administrate
         end
 
         def instruction(outcome)
-          return CREATE_INSTRUCTION unless @record
-          return UPDATE_INSTRUCTION unless DraftState.goes_live?(@resource.model_class, outcome.changes)
+          return "#{CREATE_INSTRUCTION} #{DATA_INSTRUCTION}" unless @record
 
-          "#{UPDATE_INSTRUCTION} #{GOES_LIVE_INSTRUCTION}"
+          [
+            UPDATE_INSTRUCTION,
+            DATA_INSTRUCTION,
+            (UNREQUESTED_CHANGES_INSTRUCTION if split_changes(shown_changes(outcome))[:unrequested_changes]),
+            (GOES_LIVE_INSTRUCTION if DraftState.goes_live?(@resource.model_class, outcome.changes))
+          ].compact.join(' ')
         end
 
         def write
@@ -131,7 +152,9 @@ module Administrate
 
         def written(outcome, before)
           record = outcome.record&.reload
-          data = record ? written_data(record, before) : { status: 'created' }
+          return invalid([*outcome.alerts, MAYBE_SAVED_ERROR], record) if refused_by_alert?(outcome, record, before)
+
+          data = record ? written_data(record, before) : { status: 'created', environment: }
           instruction = [
             (UNIDENTIFIED_RECORD_INSTRUCTION unless record),
             (WRITTEN_INSTRUCTION if outcome.warnings.present?)
@@ -139,14 +162,36 @@ module Administrate
           Result.new(data: data.merge(warnings: outcome.warnings.presence, instruction: instruction.presence).compact)
         end
 
+        def refused_by_alert?(outcome, record, before)
+          before && record && outcome.alerts.present? &&
+            written_differences(record, before).empty?
+        end
+
         def written_data(record, before)
           {
             status: before ? 'updated' : 'created',
+            environment:,
             id: record.id,
+            record: record_summary(record),
             admin_url: FieldSerializer.admin_url_for(record),
-            changes: (changes(differences(before, record.attributes.merge(association_values(record)))) if before),
+            **(before ? split_changes(changes(written_differences(record, before))) : {}),
             read_back: (read_back(record) unless before)
           }.compact
+        end
+
+        def written_differences(record, before)
+          differences(before, record.attributes.merge(association_values(record)))
+        end
+
+        def environment
+          Administrate::MCP.config.actions.environment_name
+        end
+
+        def record_summary(record)
+          return unless record
+
+          name = @resource.dashboard.display_resource(record).to_s
+          { id: record.id, name: name.truncate(Actions::Invocation::NAME_LENGTH) }
         end
 
         def differences(before, after)
@@ -179,19 +224,29 @@ module Administrate
         end
 
         def fingerprint
-          PreviewToken.fingerprint(@resource.find_record!(@record.id)) if @record
+          PreviewToken.fingerprint(@resource.find_record!(@record.id, admin: @admin)) if @record
         end
 
         def invalid(errors, record = nil)
-          Result.new(
-            error: errors.join("\n"),
-            data: {
-              status: 'invalid',
-              errors:,
-              attributes_schema: FormSchema.for(@resource.dashboard, record || @record || @resource.model_class.new,
-                                                @attributes)
-            }
-          )
+          schema_record = record || @record || @resource.model_class.new
+          return invalid_data(errors, FormSchema.for(@resource.dashboard, schema_record)) if @attributes.empty?
+
+          names = FormSchema.attribute_names(@resource.dashboard, schema_record)
+          schema = FormSchema.for(@resource.dashboard, schema_record, @attributes,
+                                  only: names_in_error(record, names))
+          invalid_data(errors, schema, attributes: names, instruction: PARTIAL_SCHEMA_INSTRUCTION)
+        end
+
+        def invalid_data(errors, schema, **details)
+          Result.new(error: errors.join("\n"),
+                     data: { status: 'invalid', errors:, **details, attributes_schema: schema })
+        end
+
+        def names_in_error(record, names)
+          in_error = Array(record&.errors&.attribute_names).flat_map do |attribute|
+            [attribute.to_s, "#{attribute}_id", "#{attribute.to_s.singularize}_ids"]
+          end
+          (in_error & names).presence || (@attributes.keys & names)
         end
 
         def changes(changes)

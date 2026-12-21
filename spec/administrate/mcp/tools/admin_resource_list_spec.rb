@@ -29,6 +29,18 @@ RSpec.describe Administrate::MCP::Tools::AdminResourceList do
       expect(call(resource: 'widget')['meta']['total_count']).to eq(4)
     end
 
+    it 'lists only the records the authorization adapter scopes the admin to' do
+      kept = Widget.first
+      Administrate::MCP.config.authorization = Class.new(Administrate::MCP::Authorization::Base) do
+        define_method(:scope) { |_admin, relation| relation.where(id: kept.id) }
+      end.new
+
+      data = call(resource: 'widget')
+
+      expect(data['meta']['total_count']).to eq(1)
+      expect(data['rows'].pluck(1)).to eq([kept.id])
+    end
+
     it 'restricts the columns to the requested fields' do
       expect(call(resource: 'widget', fields: %w[id name])['columns']).to eq(%w[url id name])
     end
@@ -64,6 +76,18 @@ RSpec.describe Administrate::MCP::Tools::AdminResourceList do
       it 'matches a wildcard' do
         expect(call(resource: 'widget', query: '*widget*')['meta']['total_count']).to eq(3)
       end
+
+      it 'says the match was exact when the query found rows as given' do
+        expect(call(resource: 'widget', query: Widget.first.slug)['meta']).to include('match' => 'exact')
+      end
+
+      it 'says the match was fuzzy when it found rows only by a partial match' do
+        expect(call(resource: 'widget', query: 'idget')['meta']).to include('match' => 'fuzzy', 'total_count' => 3)
+      end
+
+      it 'gives no match without a query' do
+        expect(call(resource: 'widget')['meta']).not_to have_key('match')
+      end
     end
 
     describe 'filters' do
@@ -71,6 +95,16 @@ RSpec.describe Administrate::MCP::Tools::AdminResourceList do
         Widget.first.update!(status: :published)
 
         expect(call(resource: 'widget', filters: { 'published' => true })['meta']['total_count']).to eq(1)
+      end
+
+      it 'refuses false for a filter that takes no value, rather than applying it' do
+        Widget.first.update!(status: :published)
+
+        result = described_class.call(server_context:, resource: 'widget', filters: { 'published' => false })
+
+        expect(result).to be_error
+        expect(result.content.first[:text])
+          .to eq(format(Administrate::MCP::Tools::AdminResourceList::TOGGLE_FILTER_ERROR, name: 'published'))
       end
 
       it 'applies a value dashboard filter' do
@@ -89,6 +123,37 @@ RSpec.describe Administrate::MCP::Tools::AdminResourceList do
         result = described_class.call(server_context:, resource: 'widget', filters: { 'nope' => 1 })
 
         expect(result.content.first[:text]).to include('Unknown filters: nope')
+      end
+
+      context 'when the dashboard hides a filter from this admin' do
+        before { WidgetDashboard.define_method(:hidden_filters) { %w[named admin_id] } }
+        after { WidgetDashboard.remove_method(:hidden_filters) }
+
+        it 'rejects the hidden dashboard filter as unknown' do
+          result = described_class.call(server_context:, resource: 'widget', filters: { 'named' => 'x' })
+
+          expect(result.content.first[:text]).to include('Unknown filters: named')
+          expect(result.content.first[:text]).not_to include('named,')
+        end
+
+        it 'rejects a hidden foreign key filter' do
+          result = described_class.call(server_context:, resource: 'widget', filters: { 'admin_id' => 1 })
+
+          expect(result.content.first[:text]).to include('Unknown filters: admin_id')
+        end
+
+        it 'rejects the hidden filter written into the query' do
+          result = described_class.call(server_context:, resource: 'widget', query: 'named:x')
+
+          expect(result).to be_error
+          expect(result.content.first[:text]).to include('Unknown filters: named')
+        end
+
+        it 'still applies a filter the dashboard does not hide' do
+          Widget.first.update!(status: :published)
+
+          expect(call(resource: 'widget', filters: { 'published' => true })['meta']['total_count']).to eq(1)
+        end
       end
     end
 

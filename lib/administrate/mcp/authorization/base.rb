@@ -28,6 +28,10 @@ module Administrate
           true
         end
 
+        def scope(_admin, relation)
+          relation
+        end
+
         def authorize_roles!(admin, roles)
           return if roles.blank?
 

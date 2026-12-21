@@ -27,8 +27,12 @@ themselves.
 1. Without `preview_token`: nothing is written. The engine runs the controller with its `create` or
    `update` replaced by "build the record, authorize it, validate it", inside a database transaction
    it rolls back. It answers the record the form would create (`read_back`) or the changes an update
-   would make (`changes`, each with `before` and `after`), and a `preview_token`. A refusal answers
-   `errors` and `attributes_schema`, the JSON schema of the attributes the form posts.
+   would make (`changes`, each with `before` and `after`), and a `preview_token`. A change to an
+   attribute the call did not set, as a controller that resets a field or a callback makes, is
+   listed apart, under `unrequested_changes`, and the instruction asks to show it. A refusal answers
+   `errors`, `attributes`, the names of every attribute the form posts, and `attributes_schema`,
+   the JSON schema of the attributes the errors name, or of the attributes given when no error names
+   one. A call with `attributes: {}` answers the schema of every attribute the form posts.
 2. With that token and the exact same arguments: the controller's real `create` or `update` runs.
 
 A token is signed for the admin, the resource, the arguments and, for an update, the record's stored
@@ -82,6 +86,11 @@ redirect with an alert at the preview.
 A write that fails with a 4xx, or with errors on the record, saved nothing, and its token can write
 again. Any other failure may have saved, so its token stays spent.
 
+An update whose controller redirects with an alert (`flash[:alert]` or `flash[:error]`) while the
+record's shown columns and association ids are unchanged is a failure, with the alert as its error,
+even when the redirect goes to the record's show page, as a controller does when a service object
+refuses the change. An alert on a record that did change stays a warning.
+
 Records are looked up in the dashboard's `MCP_BASE_SCOPE`, as the read tools look them up.
 
 Two updates of one record previewed separately can both pass the record check if they are written
@@ -120,4 +129,20 @@ A field whose `permitted_attribute` is a hash of keys (one input per key, such a
 locale) posts a hash. It is described as an array unless its class registers a schema.
 
 A registered schema is narrowed to the `oneOf` variant the given value picks, and the parts it
-repeats are written once under `$defs`.
+repeats are written once under `$defs`. When several attributes carry `definitions` or `$defs`
+that agree, they are written once at the root of `attributes_schema`.
+
+The host's schema proc is where to drop what only an editor reads, such as JSON Editor `options`.
+The engine keeps a kept enum's `options.enum_titles` as a `oneOf` of `const` and `title`.
+
+Long enums can weigh more than the rest of the schema. `config.writes.max_enum_values` (off by
+default) replaces an enum with more values than that, in a select or a registered schema, by a
+string whose description ends with `config.writes.enum_note`, formatted with `count`:
+
+```ruby
+c.writes.max_enum_values = 50
+c.writes.enum_note = 'One of %<count>d values: list them with admin_resource_list on the matching resource.'
+```
+
+The default note, `One of %<count>d values, not listed here.`, says nothing of how the value is
+checked: point it to where a caller can look the values up.

@@ -4,11 +4,14 @@ module Administrate
   module MCP
     module Tools
       # Lists available admin resources. Without a resource param, returns a lightweight catalog
-      # (name + description). With a resource param, returns full detail (fields + filters).
+      # (name + first sentence of the description). With a resource param, returns full detail (fields + filters).
       class AdminResourceListResources < AdminDashboardTool
+        CATALOG_DESCRIPTION_LENGTH = 160
+
         tool_name 'admin_resource_list_resources'
         description 'Discover available admin resources. ' \
-                    'Without a resource param: returns the resource names you can read (lightweight catalog). ' \
+                    'Without a resource param: returns the resource names you can read, with the first sentence of ' \
+                    'their description (lightweight catalog). ' \
                     'With a resource param: returns fields and filters for that resource.'
         annotations read_only_hint: true, destructive_hint: false, open_world_hint: true
 
@@ -38,11 +41,16 @@ module Administrate
               next unless authorized?(admin, entry.model_class, :index?)
 
               result = { name: }
-              result[:description] = entry.description if entry.description.present?
+              result[:description] = catalog_description(entry.description) if entry.description.present?
               result
             end
 
           json_response(resources)
+        end
+
+        def self.catalog_description(description)
+          first_sentence = description.to_s.squish[/\A.*?[.!?](?=\s|\z)/] || description.to_s.squish
+          first_sentence.truncate(CATALOG_DESCRIPTION_LENGTH, separator: ' ', omission: '…')
         end
 
         def self.detail_response(admin, resource_name)
@@ -61,7 +69,7 @@ module Administrate
         end
 
         def self.enrich_detail!(result, entry, dashboard)
-          filters = collection_filters(entry.dashboard_class, entry.model_class)
+          filters = collection_filters(dashboard, entry.model_class)
           result[:filters] = filters if filters.present?
           expandable = expandable_associations(dashboard)
           result[:expandable] = expandable if expandable.present?
@@ -75,28 +83,19 @@ module Administrate
           end
         end
 
-        def self.collection_filters(dashboard_class, model_class)
-          dashboard_filters = dashboard_defined_filters(dashboard_class)
+        def self.collection_filters(dashboard, model_class)
+          dashboard_filters = visible_dashboard_filters(dashboard).map do |name, filter|
+            { name:, type: filter.arity == 1 ? 'boolean' : 'value' }
+          end
           dashboard_filter_names = dashboard_filters.to_set { |f| f[:name] }
 
           assoc_filters =
-            association_columns(model_class)
+            visible_filter_columns(dashboard, model_class)
             .reject { |col| dashboard_filter_names.include?(col) }
             .sort
             .map { |col| { name: col, type: 'value' } }
 
           dashboard_filters + assoc_filters
-        end
-
-        def self.dashboard_defined_filters(dashboard_class)
-          return [] unless dashboard_class.const_defined?(:COLLECTION_FILTERS, false)
-
-          dashboard_class
-            .const_get(:COLLECTION_FILTERS, false)
-            .map do |name, filter|
-              type = filter.arity == 1 ? 'boolean' : 'value'
-              { name: name.to_s, type: }
-            end
         end
       end
     end

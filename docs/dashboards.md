@@ -24,15 +24,26 @@ dashboard itself, never inherited, so
 a constant of the same name defined at the top level of your application, or on a shared dashboard
 base class, is not applied to every resource. A subclass that wants one declares it.
 
-- `MCP_DESCRIPTION` tells the client what the resource is.
+- `MCP_DESCRIPTION` tells the client what the resource is. The catalog
+  (`admin_resource_list_resources` without a resource) gives its first sentence, at most 160
+  characters; the detail of one resource gives all of it. Put what a caller needs to pick the
+  resource in that first sentence.
 - `MCP_SKIPPED_ATTRIBUTES = %i[email]` keeps attributes visible in the admin UI but out of MCP
   reads, listings and field selection.
 - `MCP_EXPOSED = false` leaves the dashboard out of the MCP registry entirely.
 - Namespaced models work through the dashboard's own `self.model`, as in Administrate.
 - `MCP_BASE_SCOPE` replaces the model's default scope for MCP reads, mirroring an admin controller's
   `scoped_resource`.
-- `COLLECTION_FILTERS` are published as filters; a one-argument lambda is a boolean filter, a
-  two-argument one takes a value. Foreign key columns are filterable without being declared.
+- `COLLECTION_FILTERS` are published as filters; a one-argument lambda is a boolean filter, applied
+  for `true` and refused for any other value, `false` included, a two-argument one takes a value. Foreign key columns are filterable without being declared. A
+  filter name that is neither is refused, in `filters` and as `name:value` in `query`, rather than
+  ignored.
+- An instance method `hidden_filters`, returning filter names, hides them from the admin the
+  dashboard is built for, as a controller that hides filters from admins without a role does. A
+  hidden filter, dashboard filter or foreign key, is not listed by `admin_resource_list_resources`
+  and is refused by `admin_resource_list` as unknown. The engine builds the dashboard with `new`,
+  without arguments, while it serves the admin's call: a dashboard that depends on the admin reads
+  it from the host's own per-request state, which `instrument` or `on_tool_call` can set.
 - `mcp_action` declares a custom admin action the client may run through `admin_resource_action`,
   and `mcp_excluded_action` records one kept out on purpose. Both are described in
   [Declaring actions](../README.md#declaring-actions).
@@ -105,6 +116,10 @@ The `admin_resource_list` tool's `query` argument matches exactly by default, so
 or a slug does not also match every row that merely contains it. `*` is the only wildcard. Every
 comparison casts the column to text first, so a search term matched against a uuid `id` column
 returns no rows instead of raising an error.
+
+When the exact search finds nothing, the tool falls back to Administrate's own search, which matches
+rows that contain the term. `meta.match` says which one answered: `exact` or `fuzzy`. A fuzzy page
+can hold a record the caller did not mean, so the tool description asks to confirm it first.
 
 Search is implemented by `FastSearch`, a subclass of `Administrate::Search` that calls methods that
 class treats as internal (`search_attributes`, `searchable_fields`, `query_table_name`,

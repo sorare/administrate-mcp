@@ -21,12 +21,32 @@ module Administrate
         }.freeze
 
         class << self
-          def for(dashboard, record, values = {})
+          def for(dashboard, record, values = {}, only: nil)
             action = form_action(dashboard, record)
-            attributes = dashboard.form_attributes(action)
-            attributes = attributes.values.flatten if attributes.is_a?(Hash)
-            properties = attributes.flat_map { |attribute| properties_of(dashboard, record, action, attribute, values) }
-            { type: 'object', properties: properties.to_h, additionalProperties: false }
+            properties = form_attributes(dashboard, action).flat_map do |attribute|
+              next [] if only && !permitted_names(dashboard, record, action, attribute).intersect?(only)
+
+              properties_of(dashboard, record, action, attribute, values)
+            rescue StandardError => e
+              BaseTool.report_error(e)
+              []
+            end
+            properties = properties.to_h
+            properties = properties.slice(*only) if only
+            properties, definitions = JsonSchemaDefinitions.hoist(properties)
+            writes = Administrate::MCP.config.writes
+            schema = { type: 'object', properties:, additionalProperties: false, **definitions }
+            JsonSchemaEnums.rewrite(schema, max: writes.max_enum_values, note: writes.enum_note)
+          end
+
+          def attribute_names(dashboard, record)
+            action = form_action(dashboard, record)
+            form_attributes(dashboard, action).flat_map do |attribute|
+              permitted_names(dashboard, record, action, attribute)
+            rescue StandardError => e
+              BaseTool.report_error(e)
+              []
+            end
           end
 
           def form_action(dashboard, record)
@@ -37,6 +57,17 @@ module Administrate
           end
 
           private
+
+          def form_attributes(dashboard, action)
+            attributes = dashboard.form_attributes(action)
+            attributes.is_a?(Hash) ? attributes.values.flatten : attributes
+          end
+
+          def permitted_names(dashboard, record, action, attribute)
+            field_type = dashboard.attribute_types[attribute]
+            permitted = field_type.permitted_attribute(attribute, resource_class: record.class, action:)
+            Array.wrap(permitted).flat_map { |name| name.is_a?(Hash) ? name.keys : name }.map(&:to_s)
+          end
 
           def properties_of(dashboard, record, action, attribute, values)
             field_type = dashboard.attribute_types[attribute]

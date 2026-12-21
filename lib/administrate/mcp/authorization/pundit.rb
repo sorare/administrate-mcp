@@ -5,7 +5,8 @@ require 'administrate/mcp/authorization/base'
 module Administrate
   module MCP
     module Authorization
-      # Runs the host's Pundit policy for the resource, exactly as the Administrate UI does.
+      # Runs the host's Pundit policy for the resource, exactly as the Administrate UI does, and its
+      # Scope for the records an admin may read, as Administrate's `scoped_resource` does.
       class Pundit < Base
         def authorize!(admin, record_or_class, action)
           policy = policy_for(admin, record_or_class)
@@ -25,6 +26,12 @@ module Administrate
           policy_for(admin, record_or_class).respond_to?(action)
         rescue ::Pundit::NotDefinedError
           false
+        end
+
+        def scope(admin, relation)
+          finder = ::Pundit::PolicyFinder.new(relation)
+          scope_class = finder.policy && finder.scope
+          scope_class ? scope_class.new(admin, relation).resolve : relation
         end
 
         private

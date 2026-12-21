@@ -24,6 +24,12 @@ RSpec.describe 'authorization adapters' do
       expect(adapter.defines?(admin, widget, :polish?)).to be(true)
     end
 
+    it 'scopes nothing' do
+      relation = Widget.all
+
+      expect(adapter.scope(admin, relation)).to be(relation)
+    end
+
     it 'ignores roles when none are required' do
       expect { adapter.authorize_roles!(Object.new, []) }.not_to raise_error
     end
@@ -75,6 +81,27 @@ RSpec.describe 'authorization adapters' do
 
     it 'reports a missing policy as unauthorized rather than raising' do
       expect(adapter.authorized?(admin, Gadget, :index?)).to be(false)
+    end
+
+    it 'resolves the policy scope of a relation' do
+      mine = create(:widget, admin:)
+      create(:widget)
+      WidgetPolicy.const_set(:Scope, Class.new do
+        def initialize(admin, scope)
+          @admin = admin
+          @scope = scope
+        end
+
+        def resolve = @scope.where(admin: @admin)
+      end)
+
+      expect(adapter.scope(admin, Widget.all)).to contain_exactly(mine)
+    end
+
+    it 'leaves a relation whose policy has no scope as it is' do
+      relation = Widget.all
+
+      expect(adapter.scope(admin, relation)).to be(relation)
     end
 
     it 'tells whether the policy has a predicate at all' do

@@ -9,6 +9,9 @@ module Administrate
       InvalidArgumentError = Administrate::MCP::InvalidArgumentError
 
       RESERVED_ARGUMENTS = %i[admin].freeze
+      INTERNAL_ERROR = 'Internal error (id %<error_id>s): the server could not complete this call and reported it. ' \
+                       'A call that writes or runs an action may have done part of its work: look the record up ' \
+                       'before calling it again.'
 
       class << self
         def input_schema(value = NOT_SET)
@@ -49,13 +52,23 @@ module Administrate
 
         def call(server_context:, **args)
           instrument(server_context) { call_with_context(server_context, **args) }
-        rescue ResourceForbiddenError, InvalidArgumentError => e
-          error_response(e.message)
         rescue UnauthorizedError => e
-          (server_context[:authorization_errors] ||= []).push(e.message)
+          (server_context[:authorization_errors] ||= []).push(e.message) unless e.is_a?(ResourceForbiddenError)
+          error_response(e.message)
+        rescue Administrate::MCP::Error => e
           error_response(e.message)
         rescue StandardError => e
-          error_response("Internal error: #{e.message}")
+          error_response(format(INTERNAL_ERROR, error_id: report_error(e)))
+        end
+
+        def report_error(exception)
+          error_id = SecureRandom.hex(6)
+          hook = Administrate::MCP.config.on_error
+          keyword = hook.parameters.any? { |type, name| name == :error_id || type == :keyrest }
+          keyword ? hook.call(exception, error_id:) : hook.call(exception)
+          error_id
+        rescue StandardError
+          error_id
         end
 
         private

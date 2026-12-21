@@ -61,6 +61,46 @@ RSpec.describe Administrate::MCP::BaseTool do
       )
     end
 
+    describe 'an exception the tool does not expect' do
+      let(:failing_tool) do
+        Class.new(described_class) do
+          tool_name 'failing_test_tool'
+          description 'A test tool that fails'
+
+          def self.execute(**)
+            raise ActiveRecord::StatementInvalid, 'PG::UndefinedColumn: ERROR: column secret_note does not exist'
+          end
+        end
+      end
+
+      it 'answers a generic message with an error id, and reports the exception with that id' do
+        reported = []
+        Administrate::MCP.config.on_error = ->(exception, error_id:) { reported << [exception, error_id] }
+
+        text = failing_tool.call(server_context:).content.first[:text]
+
+        expect(text).not_to include('secret_note')
+        error_id = text[/\(id (\h+)\)/, 1]
+        expect(text).to eq(format(described_class::INTERNAL_ERROR, error_id:))
+        expect(reported).to contain_exactly([be_a(ActiveRecord::StatementInvalid), error_id])
+      end
+
+      it 'reports to an on_error hook that takes the exception only' do
+        reported = []
+        Administrate::MCP.config.on_error = ->(exception) { reported << exception }
+
+        failing_tool.call(server_context:)
+
+        expect(reported).to contain_exactly(be_a(ActiveRecord::StatementInvalid))
+      end
+
+      it 'answers the message of an error of the engine' do
+        allow(failing_tool).to receive(:execute).and_raise(Administrate::MCP::ConfigurationError, 'Set config.x')
+
+        expect(failing_tool.call(server_context:).content.first[:text]).to eq('Set config.x')
+      end
+    end
+
     context 'with role gating' do
       let(:unauthorized_admin) { create(:admin, role: 'viewer') }
       let(:authorized_admin) { create(:admin, role: 'widget_manager') }
