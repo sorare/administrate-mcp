@@ -37,9 +37,9 @@ module Administrate
           Administrate::MCP.config.authorization.authorize!(admin, model_class, action)
         rescue UnauthorizedError => e
           verb = ACTION_VERBS.fetch(action.to_sym) { action.to_s.delete_suffix('?') }
-          model_name = (model_class.is_a?(Class) ? model_class : model_class.class).name.underscore
-          message = "Resource `#{model_name}` exists but you are not authorized to #{verb} it."
-          reason = e.message unless e.message == Authorization::Base.denial_message(action, model_name.camelize)
+          class_name = (model_class.is_a?(Class) ? model_class : model_class.class).name
+          message = "Resource `#{class_name.underscore}` exists but you are not authorized to #{verb} it."
+          reason = e.message unless e.message == Authorization::Base.denial_message(action, class_name)
           raise ResourceForbiddenError, [message, reason].compact.join(' ')
         end
 
