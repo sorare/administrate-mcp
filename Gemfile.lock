@@ -4,7 +4,6 @@ PATH
     administrate-mcp (0.12.0)
       administrate (>= 1.0.0.beta3, < 2)
       json_schemer (>= 2.4)
-      jwt (>= 2.7)
       mcp (~> 1.10)
       rails (>= 8.1)
 
@@ -405,6 +404,7 @@ DEPENDENCIES
   database_cleaner-active_record
   factory_bot_rails
   json (~> 3.3)
+  jwt
   pg
   puma
   pundit

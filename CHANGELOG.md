@@ -13,6 +13,12 @@ minor release may change behaviour a host depends on; the entry says so when it 
 - `config.admin_foreign_key_type` sets the type of the admin column the migrations create. Not set, it is the
   type of the admin class's primary key.
 
+### Changed
+
+- **Behaviour change:** `jwt` is no longer a dependency, as only `Administrate::MCP::CloudflareAccess` uses it. A
+  host that uses that class adds `gem 'jwt', '>= 2.7'` to its Gemfile; without it, building the object raises
+  a `LoadError` that says so.
+
 ### Fixed
 
 - The migrations always created the admin column as a uuid, so an application whose admins have integer ids,
