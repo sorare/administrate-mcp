@@ -190,10 +190,15 @@ module Administrate
         def self.apply_sort(scope, dashboard, sort, direction)
           return scope if sort.blank?
 
-          reject_unknown!('sort fields', sort, FieldSerializer.exposed_attributes(dashboard))
+          reject_unknown!('sort fields', sort, sortable_attributes(scope.klass, dashboard))
 
           safe_direction = direction.to_s == 'asc' ? :asc : :desc
           scope.order(sort.to_sym => safe_direction)
+        end
+
+        def self.sortable_attributes(model_class, dashboard)
+          columns = model_class.column_names | model_class.attribute_aliases.keys
+          FieldSerializer.exposed_attributes(dashboard).select { |name| columns.include?(name.to_s) }
         end
       end
     end

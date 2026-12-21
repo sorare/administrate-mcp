@@ -26,6 +26,8 @@ minor release may change behaviour a host depends on; the entry says so when it 
   already exist are not changed: an affected application has to replace the column in a migration of its own.
   Newly copied migrations load the admin class, so set `admin_class_name` or `admin_foreign_key_type`
   before running them.
+- `admin_resource_list` answered an internal error for a `sort` on an attribute that is not a column, such as an
+  association or a delegated method. It now refuses it and lists the attributes it can sort by.
 
 ## [0.12.0] - 2026-12-21
 

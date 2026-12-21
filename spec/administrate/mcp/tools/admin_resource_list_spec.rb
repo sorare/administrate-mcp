@@ -192,6 +192,12 @@ RSpec.describe Administrate::MCP::Tools::AdminResourceList do
 
         expect(result.content.first[:text]).to include('Unknown sort fields: nope')
       end
+
+      it 'rejects an attribute the database cannot sort by, such as an association' do
+        result = described_class.call(server_context:, resource: 'widget', sort: 'gadgets')
+
+        expect(result.content.first[:text]).to include('Unknown sort fields: gadgets').and include('name')
+      end
     end
 
     describe 'expansion' do
