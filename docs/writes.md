@@ -108,9 +108,14 @@ that assigns roles.
 
 `read_back` and `changes` list the columns behind the dashboard's `ATTRIBUTE_TYPES` (a
 `belongs_to` shows its foreign key, and its type column when polymorphic), except `id` and
-timestamps. Other columns are never shown. An association the form sets through ids (`HasMany`,
+timestamps. Other columns are never shown. A `belongs_to` foreign key is shown as
+`{ id, name }`, with `type` too when polymorphic, so the person confirming sees which record it
+points to: `name` is the `display_resource` of the linked model's dashboard. The record is looked
+up once, by the key the association declares, in that resource's `MCP_BASE_SCOPE` and the admin's authorization scope. The bare id is
+shown instead when the linked model has no dashboard, the admin cannot list that resource
+(`index?`) or show that record (`show?`), no such record is found, or `display_resource` raises. An association the form sets through ids (`HasMany`,
 such as `tag_ids`) is shown as the sorted ids before and after. Nested attributes are not shown. A
-column in `MCP_SKIPPED_ATTRIBUTES`, a field of a skipped class (`Administrate::Field::Password` by
+column in `MCP_SKIPPED_ATTRIBUTES` (with the foreign key or the ids of an association), a field of a skipped class (`Administrate::Field::Password` by
 default) or an encrypted attribute is shown as `[FILTERED]`, and is filtered from the arguments the
 `on_tool_call` hook receives. A time is shown in each zone of
 `config.writes.time_zones` (`{ 'utc' => 'UTC' }` by default). An attachment the call sets from an

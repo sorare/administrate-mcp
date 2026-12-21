@@ -11,8 +11,9 @@ module Administrate
       # policy, its validations and its controller. Only the columns behind the dashboard's attributes are
       # shown, and an association set through the form (such as `tag_ids`) is shown as the ids before and
       # after. An attribute the MCP never reads (MCP_SKIPPED_ATTRIBUTES, a skipped field class, an
-      # encrypted attribute) is shown as FILTERED. An attachment set from an upload (Attachments) is shown
-      # by the name, size and type of its file.
+      # encrypted attribute) is shown as FILTERED. A belongs_to is shown with the name of the record it
+      # points to (LinkedRecords). An attachment set from an upload (Attachments) is shown by the name, size
+      # and type of its file.
       class Invocation
         NO_ATTRIBUTES_ERROR = 'Give the attributes to write: attributes_schema lists those the admin form sets'
         NO_CHANGE_ERROR = 'These attributes change nothing on the record'
@@ -243,18 +244,28 @@ module Administrate
         end
 
         def changes(changes)
+          changes = linked_records.with_relinked_keys(changes, @record)
           changes.slice(*shown_names).to_h do |name, (before, after)|
             next [name, { before: FILTERED, after: FILTERED }] if hidden?(name)
 
-            [name, { before: value(before), after: value(after) }]
+            before_type, after_type = linked_records.types(name, changes, @record)
+            [name, { before: shown_value(name, before, before_type), after: shown_value(name, after, after_type) }]
           end
         end
 
         def read_back(record)
           values = record.attributes.merge(association_values(record).compact_blank)
           values.slice(*shown_names).compact.to_h do |name, value|
-            [name, hidden?(name) ? FILTERED : value(value)]
+            [name, hidden?(name) ? FILTERED : shown_value(name, value, linked_records.type_of(name, record))]
           end
+        end
+
+        def shown_value(name, value, type)
+          linked_records.summary(name, value, type) || value(value)
+        end
+
+        def linked_records
+          @linked_records ||= LinkedRecords.new(resource: @resource, admin: @admin)
         end
 
         def shown_names

@@ -8,6 +8,21 @@ minor release may change behaviour a host depends on; the entry says so when it 
 
 ## [Unreleased]
 
+### Changed
+
+- **Behaviour change:** `admin_resource_write` shows a `belongs_to` foreign key in `read_back` and in `changes` (before and
+  after) as `{ id, name }`, with `type` for a polymorphic one, where `name` is the
+  `display_resource` of the linked model's dashboard, so the person confirming a write sees which
+  record it links. The bare id stays when the linked model has no dashboard, the admin cannot list
+  that resource or show that record, the record is not found, or `display_resource` raises. A client
+  that reads these values as plain ids must read `id` from the object. See
+  [What the answers show](docs/writes.md#what-the-answers-show).
+
+### Fixed
+
+- `admin_resource_write` showed the foreign key, or the ids, of an association named in
+  `MCP_SKIPPED_ATTRIBUTES`. They are now `[FILTERED]`.
+
 ## [0.11.0] - 2026-12-21
 
 ### Added
