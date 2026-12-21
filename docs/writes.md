@@ -38,7 +38,7 @@ the same requirements: see [Action settings](../README.md#action-settings).
 
 **A preview writes nothing to the database.** It runs the controller's before_actions, the form's
 attribute setters and the model's validations, while Active Record refuses every INSERT, UPDATE and
-DELETE, inside a transaction it rolls back. A preview whose code writes answers an error, and
+DELETE on every connection, a second database's included, inside a transaction it rolls back. A preview whose code writes answers an error, and
 nothing is written. Those hooks must have no side effect outside the database either: jobs, mails,
 HTTP calls and the like run for real.
 

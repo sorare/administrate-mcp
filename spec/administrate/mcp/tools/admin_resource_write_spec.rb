@@ -293,6 +293,23 @@ RSpec.describe Administrate::MCP::Tools::AdminResourceWrite do
       expect(Widget.where(name: 'Side effect')).to be_empty
     end
 
+    it 'refuses a preview that writes through another connection class' do
+      stub_const('SecondaryRecord', Class.new(ApplicationRecord) { self.abstract_class = true })
+      SecondaryRecord.connects_to(database: { writing: :primary })
+      article
+      allow_any_instance_of(Article).to receive(:valid?) do # rubocop:disable RSpec/AnyInstance
+        SecondaryRecord.connection.execute('CREATE TEMPORARY TABLE preview_probe (id integer)')
+        true
+      end
+
+      response = call_tool(id: article.id, attributes: { 'title' => 'Renamed' })
+
+      expect(text_of(response)).to include(format(Administrate::MCP::Writes::FormSubmission::PREVIEW_WRITE_ERROR,
+                                                  action: 'update'))
+    ensure
+      ActiveRecord::Base.connection_handler.remove_connection_pool('SecondaryRecord')
+    end
+
     it 'finds the record through the base scope of its dashboard' do
       entry = Administrate::MCP::DashboardRegistry.find('article').dup
       entry.base_scope = -> { Article.where.not(id: article.id) }
