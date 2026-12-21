@@ -31,6 +31,8 @@ module Administrate
                              'exact same arguments and this preview_token only after their explicit yes, given ' \
                              'after this preview. Any change to the arguments, or to the record in the meantime, ' \
                              'needs a new preview and a new yes.'
+        UNREQUESTED_CHANGES_INSTRUCTION = 'unrequested_changes lists what the admin would also change although ' \
+                                          'the call did not set it: show it apart, and say the yes covers it too.'
         GOES_LIVE_INSTRUCTION = 'This update makes the record live: say so in the question, and make sure the user ' \
                                 'reviewed the record first.'
         WRITTEN_INSTRUCTION = 'Show every warning to the user.'
@@ -93,13 +95,17 @@ module Administrate
             instruction: instruction(outcome),
             preview_token: PreviewToken.generate(**token_scope, fingerprint:),
             expires_in_minutes: Actions::PreviewToken.ttl / 60,
-            changes: (shown_changes(outcome) if @record),
+            **(split_changes(shown_changes(outcome)) if @record),
             read_back: (read_back(outcome.record) unless @record)
           }.compact
         end
 
         def shown_changes(outcome)
           changes(outcome.changes.merge(association_changes(outcome)))
+        end
+
+        def split_changes(changes)
+          { changes: changes.slice(*@attributes.keys), unrequested_changes: changes.except(*@attributes.keys).presence }
         end
 
         def form_attribute_names
@@ -110,9 +116,12 @@ module Administrate
 
         def instruction(outcome)
           return CREATE_INSTRUCTION unless @record
-          return UPDATE_INSTRUCTION unless DraftState.goes_live?(@resource.model_class, outcome.changes)
 
-          "#{UPDATE_INSTRUCTION} #{GOES_LIVE_INSTRUCTION}"
+          [
+            UPDATE_INSTRUCTION,
+            (UNREQUESTED_CHANGES_INSTRUCTION if split_changes(shown_changes(outcome))[:unrequested_changes]),
+            (GOES_LIVE_INSTRUCTION if DraftState.goes_live?(@resource.model_class, outcome.changes))
+          ].compact.join(' ')
         end
 
         def write
@@ -154,7 +163,8 @@ module Administrate
             status: before ? 'updated' : 'created',
             id: record.id,
             admin_url: FieldSerializer.admin_url_for(record),
-            changes: (changes(differences(before, record.attributes.merge(association_values(record)))) if before),
+            **(split_changes(changes(differences(before, record.attributes.merge(association_values(record))))) if
+              before),
             read_back: (read_back(record) unless before)
           }.compact
         end

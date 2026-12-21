@@ -397,6 +397,27 @@ RSpec.describe Administrate::MCP::Tools::AdminResourceWrite do
       expect(article.reload.title).to eq('Draft notes')
     end
 
+    it 'previews a change the call did not ask for apart, and asks to point it out' do
+      allow_any_instance_of(Console::ArticlesController).to( # rubocop:disable RSpec/AnyInstance
+        receive(:resource_params) do |controller|
+          controller.params.require(:article).permit(:title).merge(body: '')
+        end
+      )
+      article.update!(body: 'Long text')
+      arguments = { id: article.id, attributes: { 'title' => 'Renamed' } }
+
+      data = data_of(call_tool(**arguments))
+
+      expect(data).to include(
+        changes: { 'title' => { before: 'Draft notes', after: 'Renamed' } },
+        unrequested_changes: { 'body' => { before: 'Long text', after: '' } },
+        instruction: include(Administrate::MCP::Writes::Invocation::UNREQUESTED_CHANGES_INSTRUCTION)
+      )
+      expect(data_of(call_tool(**arguments, preview_token: data[:preview_token]))).to include(
+        status: 'updated', unrequested_changes: { 'body' => { before: 'Long text', after: '' } }
+      )
+    end
+
     it 'updates the record through the admin controller with the token of the preview' do
       arguments = { id: article.id, attributes: { 'title' => 'Renamed' } }
 

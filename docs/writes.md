@@ -27,7 +27,9 @@ themselves.
 1. Without `preview_token`: nothing is written. The engine runs the controller with its `create` or
    `update` replaced by "build the record, authorize it, validate it", inside a database transaction
    it rolls back. It answers the record the form would create (`read_back`) or the changes an update
-   would make (`changes`, each with `before` and `after`), and a `preview_token`. A refusal answers
+   would make (`changes`, each with `before` and `after`), and a `preview_token`. A change to an
+   attribute the call did not set, as a controller that resets a field or a callback makes, is
+   listed apart, under `unrequested_changes`, and the instruction asks to show it. A refusal answers
    `errors`, `attributes`, the names of every attribute the form posts, and `attributes_schema`,
    the JSON schema of the attributes the errors name, or of the attributes given when no error names
    one. A call with `attributes: {}` answers the schema of every attribute the form posts.

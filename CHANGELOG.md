@@ -75,6 +75,10 @@ minor release may change behaviour a host depends on; the entry says so when it 
 - The error for a spent action `preview_token` tells the caller to look up whether the action ran
   before anything else, since a call that timed out may have run it, and to ask for a new yes only if
   it did not. It used to invite a new preview and yes straight away, which led to double runs.
+- **Behaviour change:** the preview and the result of an `admin_resource_write` update list the
+  changes to attributes the call did not set under `unrequested_changes`, apart from `changes`, and
+  the preview instruction asks to show them. A host controller or callback that resets a field no
+  longer hides its change among the requested ones.
 
 ### Fixed
 
