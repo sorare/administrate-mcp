@@ -21,8 +21,8 @@ minor release may change behaviour a host depends on; the entry says so when it 
   [What the answers show](docs/writes.md#what-the-answers-show).
 - The preview of `admin_resource_write` asks to say when a create or an update sets the date a record
   goes live, for the columns named in `config.writes.live_dates` (`publish_at published_at`).
-- `admin_resource_show` asks `show?` about the record it found, and about the class only when it found
-  none.
+- **Behaviour change:** `admin_resource_show` asks `show?` about the record it found, and about the class
+  only when it found none, so a policy that denies the class but allows a record now shows that record.
 
 ### Fixed
 
