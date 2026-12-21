@@ -416,6 +416,7 @@ The engine builds the request in memory and hands it to the controller, in the s
 - with the admin signed in by `config.actions.sign_in`, and no session;
 - with `request.env['administrate_mcp.action']` set to `true`, so the controller can tell a request
   from the MCP from one from the browser, for example to record where a decision came from;
+- with the log filters of your application (`config.filter_parameters` and `config.filter_redirect`);
 - without the CSRF check, for that request only.
 
 The route's constraints are checked against that request before the controller gets it: a route
