@@ -8,6 +8,27 @@ minor release may change behaviour a host depends on; the entry says so when it 
 
 ## [Unreleased]
 
+### Security
+
+- `admin_resource_write` refuses a record whose own class is never written (the admin class,
+  `Administrate::MCP::ApiKey` or one of `config.writes.rejected_models`), even when the call names the resource
+  of its parent class. It checked only the model of the resource. This matters to a host that rejects a
+  single-table inheritance subclass and has a dashboard for the parent class.
+- `admin_resource_write` also refuses to create a record of such a class, or to turn a record into one, when the
+  form of the parent class sets the inheritance column. Changing the type to a class that is not rejected still works.
+- `ApiKeysAdmin` checks `mcp_write_access_allowed?` when an update gives an existing key write access, as it does
+  when a key is created. An admin it does not allow gets the form back with an error. This matters to a host that
+  routes `update` for its API key console; the routes in the documentation leave it out.
+- **Behaviour change:** a dashboard that inherits from `Administrate::MCP::ApiKeyDashboard` or
+  `Administrate::MCP::FeedbackDashboard` is no longer an MCP resource by default. The documentation said the
+  consoles were not resources, but the subclasses it tells a host to add were. To keep one readable over the
+  protocol, along with the actions it declares, add `MCP_EXPOSED = true` to that subclass: an `MCP_DESCRIPTION`
+  alone is not enough, and a subclass of it needs its own. A dashboard that inherits from
+  `Administrate::BaseDashboard` and gives one of these models in `self.model` is not affected.
+- An authorization code or a refresh token is exchanged once, even when two requests for it overlap: the second
+  gets `invalid_grant`. A client that sends the same refresh token twice at the same time must keep the answer of
+  the request that succeeded. When the new token cannot be saved, the code or refresh token stays usable.
+
 ## [0.13.0] - 2026-12-21
 
 ### Added

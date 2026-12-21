@@ -15,7 +15,7 @@ module Administrate
       # `submit` runs the action itself. Neither renders a view: the response tells how it went. A
       # redirect saved, unless the record holds errors or the admin flashes an alert while sending
       # elsewhere than a record; a 4xx response, or a record with errors, saved nothing; any other
-      # response may have saved.
+      # response may have saved. Both refuse a record that is, or would become, one of a rejected model.
       class FormSubmission
         Outcome = Struct.new(:record, :status, :errors, :warnings, :changes, :unknown_attributes, :unsaved,
                              :association_ids, :alerts, keyword_init: true)
@@ -88,6 +88,22 @@ module Administrate
           end
         end
 
+        # Refuses a record of a rejected model before the action saves it.
+        module SubmitOverrides
+          attr_accessor :mcp_resource
+
+          def authorize_resource(resource)
+            super
+            mcp_resource.refuse_rejected_record!(resource) if resource.is_a?(ActiveRecord::Base)
+          end
+
+          private
+
+          def resource_params
+            super.tap { |params| mcp_resource.refuse_rejected_type!(params) }
+          end
+        end
+
         def initialize(resource:, admin:, attributes:, record: nil)
           @resource = resource
           @admin = admin
@@ -118,7 +134,8 @@ module Administrate
         end
 
         def submit
-          controller = build_controller
+          controller = build_controller(SubmitOverrides)
+          controller.mcp_resource = @resource
           dispatch(controller)
           return failed_outcome(controller) unless saved?(controller)
 
@@ -185,6 +202,7 @@ module Administrate
           end
 
           record = preview[:record]
+          @resource.refuse_rejected_record!(record)
           Outcome.new(
             record:,
             status: controller.response.status,

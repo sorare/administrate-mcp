@@ -8,8 +8,9 @@ module Administrate
       # resource is writable when the admin routes the action, its model is not one of
       # `config.writes.rejected_models`, and its dashboard does not list the current environment in
       # MCP_WRITE_EXCLUDED_ENVS. Everything else is the admin's: its form, its controller, its policy.
-      # A record is looked up in MCP_BASE_SCOPE, as the read tools look it up, and the tool shows only the
-      # columns behind the dashboard's attributes.
+      # A record is looked up in MCP_BASE_SCOPE, as the read tools look it up, and refused when its own class
+      # is a rejected model, or would become one. The tool shows only the columns behind the dashboard's
+      # attributes.
       class Resource
         UNKNOWN_ERROR = 'resource %<name>s is not an admin resource: give the name admin_resource_list_resources ' \
                         'answers'
@@ -46,7 +47,7 @@ module Administrate
         end
 
         def check_writable!
-          raise InvalidArgumentError, format(REJECTED_ERROR, name:) if self.class.rejected?(model_class)
+          refuse_rejected!(model_class)
 
           environment = Administrate::MCP.config.actions.environment_name
           return unless excluded_environments.include?(environment)
@@ -71,7 +72,26 @@ module Administrate
 
         def find_record!(id, admin:)
           scope = Administrate::MCP.config.authorization.scope(admin, entry.scope)
-          scope.find_by(id:) || raise(InvalidArgumentError, format(NOT_FOUND_ERROR, resource: name, id:))
+          record = scope.find_by(id:)
+          raise InvalidArgumentError, format(NOT_FOUND_ERROR, resource: name, id:) unless record
+
+          refuse_rejected!(record.class)
+          record
+        end
+
+        def refuse_rejected_record!(record)
+          refuse_rejected!(record.class)
+          refuse_rejected_type!(record.attributes)
+        end
+
+        def refuse_rejected_type!(attributes)
+          column = model_class.inheritance_column
+          return unless model_class.columns_hash.key?(column)
+
+          type = model_class.type_for_attribute(column).cast(attributes[column])
+          refuse_rejected!(model_class.sti_class_for(type)) if type.present?
+        rescue ActiveRecord::SubclassNotFound
+          nil
         end
 
         def shown_columns
@@ -93,6 +113,12 @@ module Administrate
         end
 
         private
+
+        def refuse_rejected!(written_class)
+          return unless self.class.rejected?(written_class)
+
+          raise InvalidArgumentError, format(REJECTED_ERROR, name: written_class.name.underscore)
+        end
 
         def skipped_fields
           skipped = Administrate::MCP.config.skipped_field_classes

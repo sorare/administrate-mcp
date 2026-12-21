@@ -8,6 +8,7 @@ module Administrate
     # default scope, MCP_SKIPPED_ATTRIBUTES to keep attributes out of MCP reads, and
     # MCP_EXPOSED = false to leave the resource out of the registry altogether.
     # default scope for MCP reads — mirroring an admin controller's custom scoped_resource.
+    # The engine's own dashboards and their subclasses are left out unless they set MCP_EXPOSED = true.
     class DashboardRegistry
       Entry =
         Struct.new(:dashboard_class, :model_class, :description, :base_scope, keyword_init: true) do
@@ -51,7 +52,7 @@ module Administrate
           dashboard_class = class_name.safe_constantize
           return unless dashboard_class
           return unless dashboard_class < Administrate::BaseDashboard
-          return if dashboard_constant(dashboard_class, :MCP_EXPOSED) == false
+          return unless exposed?(dashboard_class)
 
           model_class = infer_model_class(dashboard_class, class_name)
           return unless model_class
@@ -85,6 +86,15 @@ module Administrate
         end
 
         private
+
+        def exposed?(dashboard_class)
+          exposed = dashboard_constant(dashboard_class, :MCP_EXPOSED)
+          exposed.nil? ? !engine_dashboard?(dashboard_class) : exposed
+        end
+
+        def engine_dashboard?(dashboard_class)
+          dashboard_class.ancestors.grep(Class).any? { |ancestor| ancestor.module_parent == Administrate::MCP }
+        end
 
         def dashboard_roots
           Administrate::MCP.config.dashboard_directories
