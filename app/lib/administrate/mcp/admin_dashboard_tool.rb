@@ -26,6 +26,10 @@ module Administrate
           Administrate::MCP.config.authorization.authorized?(admin, model_class, action)
         end
 
+        def admin_scope(admin, entry)
+          Administrate::MCP.config.authorization.scope(admin, entry.scope)
+        end
+
         # The adapter is the host's and raises a plain UnauthorizedError. Re-raised here so a denial on
         # one resource reaches the caller as a tool error instead of a 403 on the whole response. A
         # message the host wrote is kept, since it may say why; the adapters' generic one adds nothing.
@@ -33,8 +37,9 @@ module Administrate
           Administrate::MCP.config.authorization.authorize!(admin, model_class, action)
         rescue UnauthorizedError => e
           verb = ACTION_VERBS.fetch(action.to_sym) { action.to_s.delete_suffix('?') }
-          message = "Resource `#{model_class.name.underscore}` exists but you are not authorized to #{verb} it."
-          reason = e.message unless e.message == Authorization::Base.denial_message(action, model_class.name)
+          model_name = (model_class.is_a?(Class) ? model_class : model_class.class).name.underscore
+          message = "Resource `#{model_name}` exists but you are not authorized to #{verb} it."
+          reason = e.message unless e.message == Authorization::Base.denial_message(action, model_name.camelize)
           raise ResourceForbiddenError, [message, reason].compact.join(' ')
         end
 

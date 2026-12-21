@@ -100,7 +100,7 @@ module Administrate
           dashboard = entry.dashboard_class.new
           per_page = per_page.to_i.clamp(1, MAX_PER_PAGE)
           page = [page.to_i, 1].max
-          scope = build_scope(entry, dashboard, query, filters)
+          scope = build_scope(admin_scope(admin, entry), entry, dashboard, query, filters)
           scope = apply_sort(scope, dashboard, sort, sort_direction)
           records = scope.page(page).per(per_page)
 
@@ -130,8 +130,7 @@ module Administrate
           }
         end
 
-        def self.build_scope(entry, dashboard, query, filters)
-          scope = entry.scope
+        def self.build_scope(scope, entry, dashboard, query, filters)
           scope = apply_includes(scope, dashboard)
           scope = apply_search(scope, dashboard, query) if query.present?
           scope = apply_filters(scope, entry, dashboard, filters) if filters.present?

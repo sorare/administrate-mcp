@@ -442,6 +442,18 @@ RSpec.describe Administrate::MCP::Tools::AdminResourceWrite do
                                              action: 'create', name: 'gadget'))
     end
 
+    it 'does not find a record outside the scope the authorization adapter gives the admin' do
+      article = create(:article)
+      Administrate::MCP.config.authorization = Class.new(Administrate::MCP::Authorization::Base) do
+        def scope(_admin, relation) = relation.none
+      end.new
+
+      response = call_tool(id: article.id, attributes: { 'title' => 'Renamed' })
+
+      expect(text_of(response)).to eq(format(Administrate::MCP::Writes::Resource::NOT_FOUND_ERROR,
+                                             resource: 'article', id: article.id))
+    end
+
     it 'refuses a name that is no admin resource' do
       expect(text_of(call_tool(resource: 'nothing_at_all', attributes:))).to include('is not an admin resource')
     end

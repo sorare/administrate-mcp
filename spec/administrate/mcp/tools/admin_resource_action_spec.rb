@@ -96,6 +96,17 @@ RSpec.describe Administrate::MCP::Tools::AdminResourceAction do
   end
 
   describe 'the preview' do
+    it 'does not find a record outside the scope the authorization adapter gives the admin' do
+      Administrate::MCP.config.authorization = Class.new(Administrate::MCP::Authorization::Base) do
+        def scope(_admin, relation) = relation.none
+      end.new
+
+      response = call_action(resource: 'gadget', action: 'polish', id: gadget.id, params: { finish: 'matte' })
+
+      expect(response).to be_error
+      expect(text_of(response)).to eq("Gadget not found: #{gadget.id}")
+    end
+
     it 'describes the action on the record and runs nothing' do
       response = call_action(resource: 'gadget', action: 'polish', id: gadget.id, params: { finish: 'matte' })
 

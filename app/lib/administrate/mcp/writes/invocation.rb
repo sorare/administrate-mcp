@@ -179,7 +179,7 @@ module Administrate
         end
 
         def fingerprint
-          PreviewToken.fingerprint(@resource.find_record!(@record.id)) if @record
+          PreviewToken.fingerprint(@resource.find_record!(@record.id, admin: @admin)) if @record
         end
 
         def invalid(errors, record = nil)

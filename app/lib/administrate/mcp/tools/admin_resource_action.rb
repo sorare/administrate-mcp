@@ -47,7 +47,7 @@ module Administrate
         class << self
           def execute(admin:, resource:, action: nil, id: nil, params: nil, preview_token: nil)
             entry = Actions.entry!(resource)
-            record = Actions.find_record!(entry, id) if id.present?
+            record = Actions.find_record!(entry, id, admin:) if id.present?
             return json_response(listing(admin, entry, record), structured: true) if action.blank?
 
             result = Actions::Invocation.new(action: Actions.find!(entry, action), admin:, params: params || {},

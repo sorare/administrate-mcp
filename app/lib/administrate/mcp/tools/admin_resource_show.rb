@@ -83,8 +83,10 @@ module Administrate
             return batch_show(entry, dashboard, id, resource, attributes: attrs, expand: expand_set, admin:)
           end
 
-          record = find_record(entry, id)
+          record = find_record(admin_scope(admin, entry), entry, id)
           return error_response("#{resource.capitalize} not found for: #{id}") unless record
+
+          authorize_resource!(admin, record, :show?)
 
           json_response(
             FieldSerializer.serialize(record, dashboard, attributes: attrs, expand: expand_set, resolve_getters: true),
@@ -97,15 +99,18 @@ module Administrate
         def self.batch_show(entry, dashboard, ids, resource, attributes:, expand:, admin:)
           reject_over_limit!('ids', ids.size, MAX_BATCH)
           columns = FieldSerializer.resolve_columns(dashboard, attributes)
+          scope = admin_scope(admin, entry)
 
           rows =
             ids.map do |single_id|
-              record = find_record(entry, single_id)
-              if record
+              record = find_record(scope, entry, single_id)
+              if record.nil?
+                { id: single_id, error: "#{resource.capitalize} not found" }
+              elsif !authorized?(admin, record, :show?)
+                { id: single_id, error: "You are not authorized to show this #{resource}" }
+              else
                 [FieldSerializer.admin_url_for(record)] +
                   FieldSerializer.serialize_row(record, dashboard, columns:, expand:)
-              else
-                { id: single_id, error: "#{resource.capitalize} not found" }
               end
             end
 
@@ -115,16 +120,16 @@ module Administrate
           )
         end
 
-        def self.find_record(entry, id)
-          entry.scope.find_by(id:) || friendly_find(entry, id)
+        def self.find_record(scope, entry, id)
+          scope.find_by(id:) || friendly_find(scope, entry, id)
         rescue ActiveRecord::RecordNotFound
           nil
         end
 
-        def self.friendly_find(entry, id)
+        def self.friendly_find(scope, entry, id)
           return nil unless entry.model_class.respond_to?(:friendly)
 
-          entry.scope.friendly.find(id)
+          scope.friendly.find(id)
         rescue ActiveRecord::RecordNotFound
           nil
         end

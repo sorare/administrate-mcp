@@ -60,7 +60,7 @@ module Administrate
         class << self
           def execute(admin:, resource:, attributes:, id: nil, preview_token: nil)
             write_resource = Writes::Resource.find!(resource)
-            record = write_resource.find_record!(id) if id.present?
+            record = write_resource.find_record!(id, admin:) if id.present?
             authorize_write!(admin, write_resource, record)
             result = Writes::Invocation.new(resource: write_resource, admin:, attributes: attributes || {}, record:,
                                             preview_token:).call

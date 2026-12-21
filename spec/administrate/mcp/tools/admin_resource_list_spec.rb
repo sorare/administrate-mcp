@@ -29,6 +29,18 @@ RSpec.describe Administrate::MCP::Tools::AdminResourceList do
       expect(call(resource: 'widget')['meta']['total_count']).to eq(4)
     end
 
+    it 'lists only the records the authorization adapter scopes the admin to' do
+      kept = Widget.first
+      Administrate::MCP.config.authorization = Class.new(Administrate::MCP::Authorization::Base) do
+        define_method(:scope) { |_admin, relation| relation.where(id: kept.id) }
+      end.new
+
+      data = call(resource: 'widget')
+
+      expect(data['meta']['total_count']).to eq(1)
+      expect(data['rows'].pluck(1)).to eq([kept.id])
+    end
+
     it 'restricts the columns to the requested fields' do
       expect(call(resource: 'widget', fields: %w[id name])['columns']).to eq(%w[url id name])
     end

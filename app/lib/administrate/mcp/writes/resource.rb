@@ -59,8 +59,9 @@ module Administrate
             raise(InvalidArgumentError, format(NOT_ROUTED_ERROR, action:, name:))
         end
 
-        def find_record!(id)
-          entry.scope.find_by(id:) || raise(InvalidArgumentError, format(NOT_FOUND_ERROR, resource: name, id:))
+        def find_record!(id, admin:)
+          scope = Administrate::MCP.config.authorization.scope(admin, entry.scope)
+          scope.find_by(id:) || raise(InvalidArgumentError, format(NOT_FOUND_ERROR, resource: name, id:))
         end
 
         def shown_columns

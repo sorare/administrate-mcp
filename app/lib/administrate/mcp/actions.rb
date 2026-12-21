@@ -60,8 +60,8 @@ module Administrate
             end
         end
 
-        def find_record!(entry, id)
-          scope = entry.scope
+        def find_record!(entry, id, admin:)
+          scope = Administrate::MCP.config.authorization.scope(admin, entry.scope)
           record = scope.find_by(id:) || friendly_find(scope, id)
           raise InvalidArgumentError, format(NOT_FOUND_ERROR, resource: entry.model_class.name, id:) unless record
 

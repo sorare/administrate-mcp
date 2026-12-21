@@ -220,7 +220,10 @@ end
 
 `Authorization::Permissive` grants every action to every authenticated admin. `Authorization::Pundit`
 runs the policy for the resource exactly as the Administrate UI does: `index?` to list, `show?` to
-read, and the action's own predicate for a write action.
+read, and the action's own predicate for a write action. `show?` is checked on the model class to
+reach the resource and then on each record read. Every record the tools list, read, act on or write
+is looked up in the policy's `Scope` (`resolve`, as Administrate's `scoped_resource`), within the
+dashboard's `MCP_BASE_SCOPE`; a policy without a `Scope` leaves the relation as it is.
 
 Both inherit `authorize_roles!` from `Authorization::Base`: a tool's `requires_roles` (or
 `default_required_roles`) is checked with `admin.can_access?(*roles)`. An admin class that does not
@@ -231,13 +234,14 @@ through. Clear `default_required_roles`, give the class the method, or override 
 not a privileged action, so it stays open to any authenticated admin regardless of
 `default_required_roles`.
 
-Write your own by answering three methods:
+Write your own by answering these methods:
 
 ```ruby
 class MyAuthorization < Administrate::MCP::Authorization::Base
   def authorize!(admin, record_or_class, action); end     # raise Administrate::MCP::UnauthorizedError, see Errors
   def authorized?(admin, record_or_class, action); end    # true / false
   def authorize_roles!(admin, roles); end                 # optional, inherited
+  def scope(admin, relation); end                         # optional, inherited: the relation unchanged
 end
 ```
 

@@ -15,6 +15,16 @@ minor release may change behaviour a host depends on; the entry says so when it 
   entry or a foreign key column, is no longer listed and is refused as unknown, in `filters` and as
   `name:value` in `query`. Before, the engine read `COLLECTION_FILTERS` off the class and applied a
   filter the admin's own controller hides.
+- Records are looked up in the authorization adapter's scope: `Authorization::Pundit` resolves the
+  policy's `Scope`, as Administrate's `scoped_resource` does, for `admin_resource_list`,
+  `admin_resource_show`, and the records `admin_resource_action` and `admin_resource_write` act on.
+  A record outside it is not found. `admin_resource_show` also checks `show?` on each record it
+  returns, not only on the model class; a batch answers a refused record as a row error.
+
+### Added
+
+- `scope(admin, relation)` on authorization adapters, inherited from `Authorization::Base` (the
+  relation unchanged). A custom adapter overrides it to restrict the records an admin reaches.
 
 ## [0.9.0] - 2026-12-21
 
