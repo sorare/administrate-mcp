@@ -24,6 +24,7 @@ minor release may change behaviour a host depends on; the entry says so when it 
 
 ### Fixed
 
+- `admin_resource_write` answered an internal error for a value an enum does not have. It now lists the options.
 - The migrations always created the admin column as a uuid, so an application whose admins have integer ids,
   the Rails default, could not store an API key, an OAuth token, feedback or an upload. Tables that
   already exist are not changed: an affected application has to replace the column in a migration of its own.
@@ -31,7 +32,6 @@ minor release may change behaviour a host depends on; the entry says so when it 
   before running them.
 - `sidekiq_retries` answered `failed_at` and `retried_at` thousands of years ahead with Sidekiq 8, which stores them in
   milliseconds, and named the Active Job wrapper instead of the job.
-- `admin_resource_write` answered an internal error for a value an enum does not have. It now lists the options.
 
 ## [0.12.0] - 2026-12-21
 
