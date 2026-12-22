@@ -12,9 +12,11 @@ minor release may change behaviour a host depends on; the entry says so when it 
 
 ### Changed
 
-- **Behaviour change:** when `query` is the uuid primary key of a record, `admin_resource_list` looks that record up
-  by its key and answers it alone. Before, it read the whole table and also answered any record that held
-  that uuid in another searchable text column; `*<uuid>*` still finds those.
+- **Behaviour change:** when `query` is the uuid primary key of a record, and that key is the only uuid column
+  searched, `admin_resource_list` looks that record up by its key and answers it alone. Before, it read the whole
+  table and also answered any record that held that uuid in another searchable text column; `*<uuid>*` still finds
+  those. When another uuid column is searched, such as a foreign key, every record that holds the uuid is answered,
+  as before.
 - **Behaviour change:** `admin_resource_list` applies `filters` before `query`, so an index on a filtered column serves
   the search, and `meta.match` is decided among the records the filters keep. An exact match the filters
   leave out no longer hides the records that contain the term.
