@@ -67,7 +67,8 @@ module Administrate
         def report_error(exception)
           error_id = SecureRandom.hex(6)
           hook = Administrate::MCP.config.on_error
-          keyword = hook.parameters.any? { |type, name| name == :error_id || type == :keyrest }
+          parameters = hook.respond_to?(:parameters) ? hook.parameters : hook.method(:call).parameters
+          keyword = parameters.any? { |type, name| name == :error_id || type == :keyrest }
           keyword ? hook.call(exception, error_id:) : hook.call(exception)
           error_id
         rescue StandardError

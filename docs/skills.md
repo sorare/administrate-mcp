@@ -2,11 +2,15 @@
 
 [Back to README](../README.md)
 
-The server can serve [Agent Skills](https://agentskills.io) alongside its tools, through the MCP
-Skills extension (SEP-2640, `io.modelcontextprotocol/skills`). A skill is a directory with a
-`SKILL.md` and the files it refers to. A client that supports the extension lists the skills with
-`skills/list` and reads their files as `skill://<name>/...` resources. Ship a skill with the tools it
-explains, so every client connected to the server gets both.
+This page describes how the server serves [Agent Skills](https://agentskills.io) next to its tools,
+through the MCP Skills extension (SEP-2640, `io.modelcontextprotocol/skills`).
+
+## Serving skills
+
+A skill is a directory with a `SKILL.md` and the files it refers to. A client that supports the
+extension lists the skills with `skills/list` and reads their files as `skill://<name>/...`
+resources. Ship a skill with the tools it explains, so every client connected to the server gets
+both.
 
 ```ruby
 Administrate::MCP.configure do |c|
@@ -26,10 +30,10 @@ config/mcp_skills/
     └── SKILL.md
 ```
 
-The directory name must equal the `name` of the frontmatter. The skills are read on the first
-request that serves them, and their files are checked against that read on every request: restart
-the application after changing them. Without `skill_paths` the server does not declare the
-extension.
+- The directory name must equal the `name` of the frontmatter.
+- The skills are read on the first request that serves them, and their files are checked against that
+  read on every request. Restart the application after changing them.
+- Without `skill_paths` the server does not declare the extension.
 
 ## Showing a skill to some admins only
 
@@ -38,8 +42,10 @@ neither listed nor readable. It receives the skill and the server context, which
 `:scopes`:
 
 ```ruby
-c.skill_visible = lambda do |skill, server_context|
-  skill.name != 'create-record' || server_context[:scopes].map(&:to_s).include?('write')
+Administrate::MCP.configure do |c|
+  c.skill_visible = lambda do |skill, server_context|
+    skill.name != 'create-record' || server_context[:scopes].map(&:to_s).include?('write')
+  end
 end
 ```
 

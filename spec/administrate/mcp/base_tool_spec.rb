@@ -94,6 +94,21 @@ RSpec.describe Administrate::MCP::BaseTool do
         expect(reported).to contain_exactly(be_a(ActiveRecord::StatementInvalid))
       end
 
+      it 'reports to an on_error object that answers call, with the id when it takes one' do
+        reported = []
+        with_id = Object.new
+        with_id.define_singleton_method(:call) { |exception, error_id:| reported << [exception.class, error_id] }
+        without_id = Object.new
+        without_id.define_singleton_method(:call) { |exception| reported << exception.class }
+
+        error_ids = [with_id, without_id].map do |hook|
+          Administrate::MCP.config.on_error = hook
+          failing_tool.call(server_context:).content.first[:text][/\(id (\h+)\)/, 1]
+        end
+
+        expect(reported).to eq([[ActiveRecord::StatementInvalid, error_ids.first], ActiveRecord::StatementInvalid])
+      end
+
       it 'says a read was too slow, not to retry it and what to narrow, and reports it, when its query is cancelled' do
         reported = []
         Administrate::MCP.config.on_error = ->(exception, error_id:) { reported << [exception, error_id] }

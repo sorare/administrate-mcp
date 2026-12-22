@@ -24,16 +24,23 @@ module Administrate
       def self.throttles(host:)
         THROTTLES.each do |rule|
           ::Rack::Attack.throttle(rule[:name], limit: rule[:limit], period: rule[:period]) do |req|
-            req.remote_ip if req.request_method == rule[:method] && req.path == rule[:path] &&
-                             req.host.include?(host)
+            client_ip(req) if req.request_method == rule[:method] && req.path == rule[:path] &&
+                              req.host.include?(host)
           end
         end
 
         rule = AUTHORIZE_THROTTLE
         ::Rack::Attack.throttle(rule[:name], limit: rule[:limit], period: rule[:period]) do |req|
-          req.remote_ip if req.request_method == rule[:method] && req.path == rule[:path]
+          client_ip(req) if req.request_method == rule[:method] && req.path == rule[:path]
         end
       end
+
+      def self.client_ip(req)
+        return req.remote_ip if req.respond_to?(:remote_ip)
+
+        (req.env['action_dispatch.remote_ip'] || req.ip).to_s
+      end
+      private_class_method :client_ip
     end
   end
 end

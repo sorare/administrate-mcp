@@ -12,26 +12,37 @@ module Administrate
       Result = Struct.new(:success?, :data, :error, :error_description, keyword_init: true)
 
       def validate_authorize_params(application:, redirect_uri:, code_challenge_method:, code_challenge:)
-        return 'Unknown client_id' unless application
-        return 'Invalid redirect_uri' unless valid_redirect_uri?(application, redirect_uri)
+        client_error = validate_client(application:, redirect_uri:)
+        return client_error if client_error
+
         unless supported_challenge_method?(code_challenge_method)
           return 'Unsupported code_challenge_method, must be S256'
         end
-        return 'Invalid code_challenge format' unless valid_code_challenge?(code_challenge)
+        return 'code_challenge is required' if code_challenge.blank?
 
-        nil
+        'Invalid code_challenge format' unless BASE64URL_CHALLENGE_PATTERN.match?(code_challenge)
+      end
+
+      def validate_client(application:, redirect_uri:)
+        return 'Unknown client_id' unless application
+
+        'Invalid redirect_uri' unless valid_redirect_uri?(application, redirect_uri)
       end
 
       def valid_redirect_uri?(application, uri)
         return false if uri.blank?
         return true if application.redirect_uris.include?(uri)
 
-        loopback_redirect_uri?(uri)
+        target = loopback_target(uri)
+        target.present? && application.redirect_uris.any? { |registered| loopback_target(registered) == target }
       end
 
-      def exchange_authorization_code(code:, code_verifier:, redirect_uri:)
+      def exchange_authorization_code(client_id:, code:, code_verifier:, redirect_uri:)
+        return missing_parameter('client_id') if client_id.blank?
+        return missing_parameter('code') if code.blank?
+
         grant = find_valid_grant(code)
-        return error_result('invalid_grant') unless grant
+        return error_result('invalid_grant') unless grant && exchangeable?(grant, client_id)
         return error_result('invalid_grant', 'redirect_uri mismatch') if redirect_uri_mismatch?(grant, redirect_uri)
         unless grant.verify_code_challenge(code_verifier.to_s)
           return error_result('invalid_grant', 'PKCE verification failed')
@@ -40,9 +51,12 @@ module Administrate
         exchange(grant)
       end
 
-      def exchange_refresh_token(refresh_token:)
-        old_token = OAuthAccessToken.active.find_by_refresh_token(refresh_token)
-        unless old_token && !old_token.expired? && Authentication.active_admin?(old_token.admin)
+      def exchange_refresh_token(client_id:, refresh_token:)
+        return missing_parameter('client_id') if client_id.blank?
+        return missing_parameter('refresh_token') if refresh_token.blank?
+
+        old_token = OAuthAccessToken.active.find_by_refresh_token(refresh_token.to_s)
+        unless old_token && !old_token.expired? && exchangeable?(old_token, client_id)
           return error_result('invalid_grant')
         end
 
@@ -54,17 +68,23 @@ module Administrate
       # Loopback redirects (RFC 8252) are allowed on any port, but the host must be a real loopback
       # host — matched on the parsed hostname, so `http://localhost.attacker.com` cannot intercept an
       # authorization code.
-      def loopback_redirect_uri?(uri)
-        return false unless Administrate::MCP.config.allow_localhost_redirects
+      def loopback_target(uri)
+        return unless Administrate::MCP.config.allow_localhost_redirects
 
         parsed = URI.parse(uri)
-        parsed.scheme == 'http' && LoopbackUri.localhost?(parsed.hostname)
+        return unless parsed.scheme == 'http' && LoopbackUri.localhost?(parsed.hostname)
+
+        [parsed.path.presence || '/', parsed.query, parsed.fragment]
       rescue URI::InvalidURIError
-        false
+        nil
       end
 
-      def valid_code_challenge?(challenge)
-        challenge.blank? || BASE64URL_CHALLENGE_PATTERN.match?(challenge)
+      def exchangeable?(credential, client_id)
+        credential.application&.client_id == client_id && Authentication.active_admin?(credential.admin)
+      end
+
+      def missing_parameter(name)
+        error_result('invalid_request', "#{name} is required")
       end
 
       def supported_challenge_method?(method)
@@ -72,8 +92,8 @@ module Administrate
       end
 
       def find_valid_grant(code)
-        grant = OAuthAccessGrant.find_by_token(code)
-        grant if grant && !grant.revoked? && !grant.expired? && Authentication.active_admin?(grant.admin)
+        grant = OAuthAccessGrant.find_by_token(code.to_s)
+        grant if grant && !grant.revoked? && !grant.expired?
       end
 
       def redirect_uri_mismatch?(grant, redirect_uri)

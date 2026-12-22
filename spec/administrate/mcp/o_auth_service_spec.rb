@@ -5,8 +5,9 @@ RSpec.describe Administrate::MCP::OAuthService do
 
   describe '#valid_redirect_uri?' do
     let(:application) do
-      build(:administrate_mcp_oauth_application, redirect_uris: ['https://client.example.com/callback'])
+      build(:administrate_mcp_oauth_application, redirect_uris:)
     end
+    let(:redirect_uris) { ['https://client.example.com/callback'] }
 
     it 'accepts an exact match of a registered redirect_uri' do
       expect(service.valid_redirect_uri?(application, 'https://client.example.com/callback')).to be(true)
@@ -20,17 +21,23 @@ RSpec.describe Administrate::MCP::OAuthService do
       expect(service.valid_redirect_uri?(application, '')).to be(false)
     end
 
+    it 'rejects a loopback redirect_uri when the client registered none' do
+      expect(service.valid_redirect_uri?(application, 'http://localhost:54321/callback')).to be(false)
+    end
+
     context 'with loopback redirect_uris' do
+      let(:redirect_uris) { ['https://client.example.com/other', 'http://localhost:3000/callback'] }
+
       it 'accepts http localhost on any port' do
         expect(service.valid_redirect_uri?(application, 'http://localhost:54321/callback')).to be(true)
       end
 
       it 'accepts http 127.0.0.1 on any port' do
-        expect(service.valid_redirect_uri?(application, 'http://127.0.0.1:8080/cb')).to be(true)
+        expect(service.valid_redirect_uri?(application, 'http://127.0.0.1:8080/callback')).to be(true)
       end
 
       it 'accepts the IPv6 loopback' do
-        expect(service.valid_redirect_uri?(application, 'http://[::1]:8080/cb')).to be(true)
+        expect(service.valid_redirect_uri?(application, 'http://[::1]:8080/callback')).to be(true)
       end
 
       it 'accepts a .localhost subdomain' do
@@ -51,6 +58,18 @@ RSpec.describe Administrate::MCP::OAuthService do
 
       it 'rejects https for a loopback host that is not registered' do
         expect(service.valid_redirect_uri?(application, 'https://localhost:3000/callback')).to be(false)
+      end
+
+      it 'rejects a path or a query the client registered for no loopback host' do
+        ['http://localhost:3000/other', 'http://localhost:3000/callback?next=1', 'http://localhost:3000'].each do |uri|
+          expect(service.valid_redirect_uri?(application, uri)).to be(false), uri
+        end
+      end
+
+      it 'reads a missing path as the root' do
+        application.redirect_uris = ['http://localhost']
+
+        expect(service.valid_redirect_uri?(application, 'http://localhost:4000/')).to be(true)
       end
 
       it 'rejects a malformed uri' do
@@ -79,11 +98,11 @@ RSpec.describe Administrate::MCP::OAuthService do
 
     def exchange_code(grant)
       service.exchange_authorization_code(code: grant.plaintext_token, code_verifier: 'test_verifier',
-                                          redirect_uri: grant.redirect_uri)
+                                          redirect_uri: grant.redirect_uri, client_id: grant.application.client_id)
     end
 
-    def refresh(token)
-      service.exchange_refresh_token(refresh_token: token.plaintext_refresh_token)
+    def refresh(token, client_id: token.application.client_id)
+      service.exchange_refresh_token(refresh_token: token.plaintext_refresh_token, client_id:)
     end
 
     it 'refuses the credentials of an admin the host reports as no longer active, and leaves them unspent' do
@@ -116,9 +135,7 @@ RSpec.describe Administrate::MCP::OAuthService do
     it 'exchanges a refresh token once when two exchanges overlap' do
       token = create(:administrate_mcp_oauth_access_token)
 
-      results = overlap(:find_by_refresh_token, token) do
-        service.exchange_refresh_token(refresh_token: token.plaintext_refresh_token)
-      end
+      results = overlap(:find_by_refresh_token, token) { refresh(token) }
 
       expect(results.map(&:success?)).to eq([true, false])
       expect(results.last.error).to eq('invalid_grant')
@@ -138,8 +155,7 @@ RSpec.describe Administrate::MCP::OAuthService do
       it 'leaves the refresh token usable' do
         token = create(:administrate_mcp_oauth_access_token)
 
-        expect { service.exchange_refresh_token(refresh_token: token.plaintext_refresh_token) }
-          .to raise_error(ActiveRecord::RecordNotSaved)
+        expect { refresh(token) }.to raise_error(ActiveRecord::RecordNotSaved)
         expect(token.reload).not_to be_revoked
       end
     end
@@ -168,6 +184,10 @@ RSpec.describe Administrate::MCP::OAuthService do
 
     it 'rejects a non-S256 challenge method' do
       expect(validate(code_challenge_method: 'plain')).to eq('Unsupported code_challenge_method, must be S256')
+    end
+
+    it 'rejects a missing challenge' do
+      expect([nil, ''].map { |code_challenge| validate(code_challenge:) }).to all(eq('code_challenge is required'))
     end
 
     it 'rejects a malformed challenge' do
