@@ -15,6 +15,9 @@ minor release may change behaviour a host depends on; the entry says so when it 
 - Stored feedback names the API key the admin used last. A key that was never used came first.
 - An exact search of `admin_resource_list` finds an `id` or a `slug` stored with capitals when `query` is typed the same
   way. It was only found as a fuzzy match.
+- `Administrate::MCP::RackAttack.throttles` works without a `remote_ip` method on `Rack::Attack::Request`, which
+  rack-attack does not define. A request to a throttled endpoint raised `NoMethodError`. A `remote_ip` the host
+  defines is still used.
 
 ## [0.14.0] - 2026-12-22
 
