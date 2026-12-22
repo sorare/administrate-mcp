@@ -17,7 +17,7 @@ module Administrate
       end
 
       def query_values
-        comparisons.map(&:last)
+        comparisons.flat_map { |_condition, *values| values }
       end
 
       private
@@ -29,7 +29,7 @@ module Administrate
       def comparisons
         @comparisons ||= searched_columns.filter_map do |attr, field|
           column = "#{query_table_name(attr)}.#{column_to_query(field)}"
-          uuid_column?(attr, field) ? uuid_comparison(column) : [text_comparison(column, field), pattern]
+          uuid_column?(attr, field) ? uuid_comparison(column) : text_comparison(column, field)
         end
       end
 
@@ -51,7 +51,7 @@ module Administrate
       end
 
       def text_comparison(column, _field)
-        "LOWER(RTRIM(SUBSTR(CAST(#{column} AS TEXT), 1, #{SEARCHED_CHARACTERS}))) LIKE ?"
+        ["LOWER(RTRIM(SUBSTR(CAST(#{column} AS TEXT), 1, #{SEARCHED_CHARACTERS}))) LIKE ?", pattern]
       end
 
       def search_results(resources)

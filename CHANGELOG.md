@@ -13,6 +13,8 @@ minor release may change behaviour a host depends on; the entry says so when it 
 - An `on_error` object that only answers `call` is called with the exceptions of tools. An `on_error` that takes
   `error_id:` is called with an error raised by `on_feedback`, which made the feedback tool fail.
 - Stored feedback names the API key the admin used last. A key that was never used came first.
+- An exact search of `admin_resource_list` finds an `id` or a `slug` stored with capitals when `query` is typed the same
+  way. It was only found as a fuzzy match.
 
 ## [0.14.0] - 2026-12-22
 
