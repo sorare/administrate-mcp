@@ -530,11 +530,12 @@ RSpec.describe Administrate::MCP::OAuthController do
     it 'refuses a request without its code or refresh token' do
       client_id = create(:administrate_mcp_oauth_application).client_id
 
-      %w[authorization_code refresh_token].each do |grant_type|
+      { 'authorization_code' => 'code', 'refresh_token' => 'refresh_token' }.each do |grant_type, parameter|
         post '/oauth/token', params: { grant_type:, client_id: }
 
         expect(response).to have_http_status(:bad_request)
-        expect(response.parsed_body['error']).to eq('invalid_grant')
+        expect(response.parsed_body).to eq('error' => 'invalid_request',
+                                           'error_description' => "#{parameter} is required")
       end
     end
 

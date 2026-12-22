@@ -29,7 +29,7 @@ minor release may change behaviour a host depends on; the entry says so when it 
 - `sidekiq_retries` loads `sidekiq/api` itself, so a host that only requires `sidekiq` no longer gets an internal error.
 - A consent request without a `code_challenge` is refused with a 400. It showed the consent screen, then raised an
   error on approval. An approval with a malformed challenge or a method other than `S256` is refused too.
-- `POST /oauth/token` without a `code` or a `refresh_token` answers `invalid_grant`. It raised a `TypeError`.
+- `POST /oauth/token` without a `code` or a `refresh_token` answers `invalid_request`. It raised a `TypeError`.
 
 ## [0.14.0] - 2026-12-22
 
