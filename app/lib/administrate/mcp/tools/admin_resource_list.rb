@@ -107,7 +107,8 @@ module Administrate
           dashboard = entry.dashboard_class.new
           per_page = per_page.to_i.clamp(1, MAX_PER_PAGE)
           page = [page.to_i, 1].max
-          scope, match = build_scope(admin_scope(admin, entry), entry, dashboard, query, filters)
+          scope = ListPreloads.apply(admin_scope(admin, entry), dashboard, fields)
+          scope, match = build_scope(scope, entry, dashboard, query, filters)
           scope = apply_sort(scope, dashboard, sort, sort_direction)
           records = scope.page(page).per(per_page)
 
@@ -171,15 +172,9 @@ module Administrate
         end
 
         def self.build_scope(scope, entry, dashboard, query, filters)
-          scope = apply_includes(scope, dashboard)
-          scope, match = apply_search(scope, dashboard, query) if query.present?
           scope = apply_filters(scope, entry, dashboard, filters) if filters.present?
+          scope, match = apply_search(scope, dashboard, query) if query.present?
           [scope, match]
-        end
-
-        def self.apply_includes(scope, dashboard)
-          includes = dashboard.collection_includes
-          includes.any? ? scope.preload(*includes) : scope
         end
 
         def self.apply_filters(scope, entry, dashboard, filters)
@@ -217,8 +212,9 @@ module Administrate
 
         def self.apply_search(scope, dashboard, query)
           reject_hidden_query_filters!(dashboard, query)
-          results = FastSearch.new(scope, dashboard, query).run
-          return [results, 'exact'] if results.exists?
+          search = FastSearch.new(scope, dashboard, query)
+          results = [search.run_on_primary_key, search.run].compact.find(&:exists?)
+          return [results, 'exact'] if results
 
           [Search.new(scope, dashboard, query).run, 'fuzzy']
         end
@@ -229,7 +225,26 @@ module Administrate
           reject_unknown!('sort fields', sort, sortable_attributes(scope, dashboard))
 
           safe_direction = direction.to_s == 'asc' ? :asc : :desc
-          scope.order(sort.to_sym => safe_direction)
+          scope.order(sort.to_sym => safe_direction, **tie_breaker(scope, dashboard, sort, safe_direction))
+        end
+
+        def self.tie_breaker(scope, dashboard, sort, direction)
+          primary_key = scope.klass.primary_key
+          return {} unless primary_key.is_a?(String) && scope.select_values.empty? && scope.group_values.empty?
+          return {} if DashboardRegistry.hidden_attributes(dashboard).include?(primary_key.to_sym)
+
+          column = scope.klass.attribute_aliases.fetch(sort.to_s, sort.to_s)
+          column == primary_key || indexed?(scope.klass, column) ? {} : { primary_key.to_sym => direction }
+        end
+
+        def self.indexed?(model_class, column)
+          indexes = model_class.connection_pool.schema_cache.indexes(model_class.table_name)
+          indexes.any? { |index| Array(index.columns).first == column && sorts_every_row?(index) }
+        end
+
+        def self.sorts_every_row?(index)
+          [nil, :btree].include?(index.using) && index.where.nil? && index.opclasses.blank? &&
+            index.orders.to_s.exclude?('NULLS') && index.valid?
         end
 
         def self.sortable_attributes(scope, dashboard)

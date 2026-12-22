@@ -77,6 +77,45 @@ RSpec.describe Administrate::MCP::Tools::UploadsPrepare do
         expect(prepare.content.first[:text]).to eq('Your admin roles do not let you create this article')
       end
 
+      describe 'the check of the resources that take an upload' do
+        let(:refused) { %i[create?] }
+
+        before do
+          refusals = refused
+          Administrate::MCP.config.authorization = Class.new(Administrate::MCP::Authorization::Base) do
+            define_method(:authorized?) { |_admin, _record_or_class, action| refusals.exclude?(action) }
+          end.new
+          allow(Administrate::MCP::DashboardRegistry).to receive(:resource_names).and_call_original
+        end
+
+        it 'reads the dashboards and the routes once, until they are reloaded' do
+          2.times { expect(tool_names).to include('uploads_prepare') }
+          expect(Administrate::MCP::DashboardRegistry).to have_received(:resource_names).once
+
+          Administrate::MCP::Actions.reset!
+          expect(tool_names).to include('uploads_prepare')
+          expect(Administrate::MCP::DashboardRegistry).to have_received(:resource_names).twice
+        end
+
+        it 'asks the policy, the roles and the configuration every time' do
+          expect(tool_names).to include('uploads_prepare')
+
+          refused << :update?
+          expect(tool_names).not_to include('uploads_prepare')
+
+          refused.delete(:update?)
+          expect(tool_names).to include('uploads_prepare')
+
+          Administrate::MCP.config.writes.rejected_models = ['Article']
+          expect(tool_names).not_to include('uploads_prepare')
+
+          Administrate::MCP.config.writes.rejected_models = []
+          allow(Administrate::MCP.config.authorization)
+            .to receive(:authorize_roles!).and_raise(Administrate::MCP::UnauthorizedError)
+          expect(tool_names).not_to include('uploads_prepare')
+        end
+      end
+
       it 'is not published for writes when writes are disabled' do
         Administrate::MCP.config.writes.enabled = false
         Administrate::MCP.config.authorization = Class.new(Administrate::MCP::Authorization::Base) do

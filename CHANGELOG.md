@@ -8,6 +8,41 @@ minor release may change behaviour a host depends on; the entry says so when it 
 
 ## [Unreleased]
 
+### Changed
+
+- **Behaviour change:** when `query` is the uuid primary key of a record, `admin_resource_list` looks that record up
+  by its key and answers it alone. Before, it read the whole table and also answered any record that held
+  that uuid in another searchable text column; `*<uuid>*` still finds those.
+- **Behaviour change:** `admin_resource_list` applies `filters` before `query`, so an index on a filtered column serves
+  the search, and `meta.match` is decided among the records the filters keep. An exact match the filters
+  leave out no longer hides the records that contain the term.
+- With `fields`, `admin_resource_list` loads only the associations those fields need, and loads a `belongs_to` that
+  only `fields` asks for in one query rather than one per row. It keeps loading the associations of the
+  collection page when a requested field may read them: a method of the model or a custom field.
+- `admin_resource_show` loads the records of a batch in one query rather than one per id.
+- The `last_used_at` of an API key is written at most once a minute, rather than on every request.
+  Stored feedback names the key of the admin used last, so an admin who switches between two keys within a minute
+  may see the other one on it.
+- With `config.uploads` and `config.writes` enabled, the server no longer reads every dashboard and route on each request
+  to decide whether to offer `uploads_prepare`. It remembers which resources route a create or an update and have
+  an attachment, until the application reloads. The form, the roles and the policy are still checked on each request.
+- The fuzzy search of `admin_resource_list` no longer pads every value to 256 characters, which makes it several
+  times faster. It still reads the first 256 characters of a column and finds the same records.
+- `admin_resource_list` compares a uuid column as a uuid when `query` is a complete one, so the index on the
+  column serves the search, and leaves the column out when no uuid can contain `query`. When no searchable
+  column is left, it answers no rows without a query. The records found stay the same.
+
+### Fixed
+
+- A read tool whose query the database cancelled, as a statement timeout does, answered an opaque internal error, or
+  an empty field when the query read one field. It now says the query took too long, not to retry the same call and
+  what to narrow. The exception still goes to `config.on_error`.
+- The pages of `admin_resource_list` sorted by a column without an index could repeat or miss records that hold the same
+  value. Those records now come in the order of the primary key, unless the dashboard hides it. A sort an index
+  serves is left as it is, since the extra key could make it read far more rows.
+- `expand` ran one query per expanded record for each `belongs_to` its dashboard lists. It now loads them with one
+  query per association.
+
 ### Security
 
 - **Behaviour change:** `admin_resource_list`, `admin_resource_show`, `admin_resource_list_resources` and any other
@@ -28,7 +63,8 @@ minor release may change behaviour a host depends on; the entry says so when it 
   `MCP_EXPOSED = false` or because it is outside `config.dashboard_paths`, answers `count` and an `error` instead of
   `items`. A model without a dashboard expands as before.
 - **Behaviour change:** the `count` of a has-many, expanded or not, and the records `expand` answers are within the
-  `MCP_BASE_SCOPE` of the associated dashboard, so a count can be lower than before.
+  `MCP_BASE_SCOPE` of the associated dashboard, so a count can be lower than before. When its model has no
+  primary key, the has-many answers `null` and the error goes to `config.on_error`.
 - **Behaviour change:** `admin_resource_list` refuses a `sort` on an attribute whose field class is in
   `config.skipped_field_classes`, on an encrypted attribute and on a `jsonb` column. It also refuses, and
   `admin_resource_list_resources` no longer lists, the foreign key filter of an association the dashboard hides, unless
@@ -55,11 +91,6 @@ minor release may change behaviour a host depends on; the entry says so when it 
 - An authorization code or a refresh token is exchanged once, even when two requests for it overlap: the second
   gets `invalid_grant`. A client that sends the same refresh token twice at the same time must keep the answer of
   the request that succeeded. When the new token cannot be saved, the code or refresh token stays usable.
-
-### Fixed
-
-- `expand` ran one query per expanded record for each `belongs_to` its dashboard lists. It now loads them with one
-  query per association.
 
 ## [0.13.0] - 2026-12-21
 

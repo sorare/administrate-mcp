@@ -12,6 +12,9 @@ module Administrate
       INTERNAL_ERROR = 'Internal error (id %<error_id>s): the server could not complete this call and reported it. ' \
                        'A call that writes or runs an action may have done part of its work: look the record up ' \
                        'before calling it again.'
+      QUERY_CANCELED_ERROR = 'The query took too long and the database cancelled it (id %<error_id>s). Do not retry ' \
+                             'the same call: add a filter on an indexed column, narrow the search or ask for fewer ' \
+                             'fields.'
 
       class << self
         def input_schema(value = NOT_SET)
@@ -58,7 +61,7 @@ module Administrate
         rescue Administrate::MCP::Error => e
           error_response(e.message)
         rescue StandardError => e
-          error_response(format(INTERNAL_ERROR, error_id: report_error(e)))
+          error_response(format(unexpected_error(e), error_id: report_error(e)))
         end
 
         def report_error(exception)
@@ -72,6 +75,11 @@ module Administrate
         end
 
         private
+
+        def unexpected_error(exception)
+          read_only = annotations_value&.read_only_hint
+          read_only && exception.is_a?(ActiveRecord::QueryCanceled) ? QUERY_CANCELED_ERROR : INTERNAL_ERROR
+        end
 
         def instrument(server_context, &)
           Administrate::MCP.config.instrument.call(tool_name: name_value, admin: server_context[:admin], &)

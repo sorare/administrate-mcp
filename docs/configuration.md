@@ -294,6 +294,7 @@ which the client shows and can act on.
 | The tool's `requires_roles` (or `default_required_roles`), checked by `authorize_roles!` | 403 | Same as a missing scope, for now ([#11](https://github.com/sorare/administrate-mcp/issues/11)) |
 | A resource the admin may not list or read, an action whose predicate or adapter refuses it, a routed action whose controller refuses the admin | 200 | Tool error with the refusal message |
 | An unknown resource, record, action or parameter, a value of the wrong type, an action excluded from this environment | 200 | Tool error with the message, so the caller can correct the call |
+| A query of a read-only tool that the database cancelled, as a statement timeout does | 200 | Tool error that says the query took too long, not to retry the same call and what to narrow; the exception goes to `on_error` with the id it names |
 | Anything else a tool raises | 200 | Tool error `Internal error (id <error id>): ...`, without the exception's message; the exception goes to `on_error` with that id |
 
 Three exceptions decide this, all under `Administrate::MCP`:

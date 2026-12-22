@@ -45,6 +45,38 @@ RSpec.describe Administrate::MCP::FieldSerializer do
       expect(result[:admin]).to include(id: admin.id, display: admin.email)
     end
 
+    describe 'a query the database cancels' do
+      def cancel(target, *methods)
+        methods.each { |name| allow(target).to receive(name).and_raise(ActiveRecord::QueryCanceled) }
+      end
+
+      it 'fails the call rather than showing the field as empty' do
+        article = create(:article, author: admin, subject: widget)
+        cancel(widget, :name, :gadgets, :admin, :picture)
+        cancel(article, :subject)
+
+        %i[name gadgets admin picture].each do |attribute|
+          expect { described_class.serialize(widget, dashboard, attributes: [attribute]) }
+            .to raise_error(ActiveRecord::QueryCanceled), attribute.to_s
+        end
+        expect { described_class.serialize(widget, dashboard, attributes: %i[gadgets], expand: Set[:gadgets]) }
+          .to raise_error(ActiveRecord::QueryCanceled)
+        expect { described_class.serialize(article, ArticleDashboard.new, attributes: %i[subject]) }
+          .to raise_error(ActiveRecord::QueryCanceled)
+      end
+
+      it 'fails the call rather than hiding the name of a linked record' do
+        cancel(Administrate::MCP.config.authorization, :authorized?)
+        expect { described_class.serialize(widget, dashboard, attributes: %i[admin], admin:) }
+          .to raise_error(ActiveRecord::QueryCanceled)
+
+        allow(Administrate::MCP.config.authorization).to receive(:authorized?).and_return(true)
+        allow(AdminDashboard).to receive(:new).and_raise(ActiveRecord::QueryCanceled)
+        expect { described_class.serialize(widget, dashboard, attributes: %i[admin], admin:) }
+          .to raise_error(ActiveRecord::QueryCanceled)
+      end
+    end
+
     it 'serializes a nil BelongsTo to nil' do
       result = described_class.serialize(create(:widget, admin: nil), dashboard, attributes: %i[admin])
 
@@ -90,12 +122,16 @@ RSpec.describe Administrate::MCP::FieldSerializer do
       Administrate::MCP::DashboardRegistry.reset!
       allow(Gadget).to receive(:primary_key).and_return(nil)
       errors = []
-      allow(Administrate::MCP.config).to receive(:on_error).and_return(->(error) { errors << error.message })
+      allow(Administrate::MCP.config).to receive(:on_error).and_return(->(error) { errors << error })
 
       fields = described_class.serialize(widget.reload, WidgetDashboard.new, attributes: %i[gadgets])
 
       expect(fields[:gadgets]).to be_nil
-      expect(errors).to eq(['MCP_BASE_SCOPE of GadgetDashboard needs a primary key on Gadget'])
+      expect(errors).to contain_exactly(
+        an_instance_of(Administrate::MCP::ConfigurationError).and(
+          having_attributes(message: 'MCP_BASE_SCOPE of GadgetDashboard needs a primary key on Gadget')
+        )
+      )
     ensure
       Administrate::MCP::DashboardRegistry.reset!
     end

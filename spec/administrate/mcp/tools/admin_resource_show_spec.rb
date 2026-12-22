@@ -207,6 +207,46 @@ RSpec.describe Administrate::MCP::Tools::AdminResourceShow do
         expect(data['rows'].last).to include('error' => 'Widget not found')
       end
 
+      it 'loads the records in one query, and answers them in the order of the ids' do
+        third = create(:widget)
+        ids = [third.id, widget.id, other.id, widget.id]
+        queries = []
+        record = ->(*, payload) { queries << payload[:sql] if payload[:sql].include?('FROM "widgets"') }
+
+        data = ActiveSupport::Notifications.subscribed(record, 'sql.active_record') do
+          call(resource: 'widget', id: ids, fields: %w[id])
+        end
+
+        expect(data['rows'].pluck(1)).to eq(ids)
+        expect(queries.size).to eq(1)
+      end
+
+      it 'finds a record by another way to write its id, and by its slug' do
+        former_slugs = Class.new do
+          def self.find(id) = Widget.find_by(slug: id) || raise(ActiveRecord::RecordNotFound)
+        end
+        Widget.define_singleton_method(:friendly) { former_slugs }
+
+        rows = call(resource: 'widget', id: [widget.id.upcase, other.slug, 'nope'], fields: %w[id])['rows']
+
+        expect(rows.first(2).pluck(1)).to eq([widget.id, other.id])
+        expect(rows.last).to eq('id' => 'nope', 'error' => 'Widget not found')
+      ensure
+        Widget.singleton_class.remove_method(:friendly)
+      end
+
+      it 'does not find a record outside the scope the authorization adapter gives the admin' do
+        Administrate::MCP.config.authorization = Class.new(Administrate::MCP::Authorization::Base) do
+          def scope(_admin, relation) = relation.where.not(name: 'hidden')
+        end.new
+        other.update!(name: 'hidden')
+
+        rows = call(resource: 'widget', id: [widget.id, other.id], fields: %w[id])['rows']
+
+        expect(rows.first.last).to eq(widget.id)
+        expect(rows.last).to include('error' => 'Widget not found')
+      end
+
       it 'refuses more ids than the cap allows' do
         result = described_class.call(server_context:, resource: 'widget', id: Array.new(11) { SecureRandom.uuid })
 

@@ -8,17 +8,17 @@ module Administrate
       PRIMARY_COLUMN_NAMES = %i[id slug].freeze
 
       def query_template
-        return '' if term.blank?
+        term.blank? ? '' : super
+      end
 
-        search_attributes.map { |attr| attribute_template(attr) }.join(' OR ')
+      def run_on_primary_key
+        return unless uuid_primary_key_first?
+
+        filter_results(@scoped_resource.left_joins(tables_to_join).where(@scoped_resource.primary_key => exact_term))
       end
 
       def operator
         exact_term.include?('%') ? 'LIKE' : '='
-      end
-
-      def query_values
-        [exact_term] * search_attributes.sum { |attr| searchable_fields(attr).count }
       end
 
       def exact_term
@@ -27,16 +27,21 @@ module Administrate
 
       private
 
-      def attribute_template(attr)
-        table_name = query_table_name(attr)
-        searchable_fields(attr).map { |field| field_template(table_name, field) }.join(' OR ')
+      def pattern
+        exact_term
       end
 
-      def field_template(table_name, field)
-        column_name = column_to_query(field)
-        return "LOWER(CAST(#{table_name}.#{column_name} AS TEXT)) #{operator} ?" unless primary?(field)
+      def text_comparison(column, field)
+        return "LOWER(CAST(#{column} AS TEXT)) #{operator} ?" unless primary?(field)
 
-        "CAST(#{table_name}.#{column_name} AS TEXT) #{operator} ?"
+        "CAST(#{column} AS TEXT) #{operator} ?"
+      end
+
+      def uuid_primary_key_first?
+        return false unless exact_term.match?(COMPLETE_UUID) && searched_columns.many?
+
+        uuid_columns = searched_columns.select { |attr, field| uuid_column?(attr, field) }
+        uuid_columns.map { |attr, _| attr.to_s } == [@scoped_resource.primary_key]
       end
 
       def primary?(field)

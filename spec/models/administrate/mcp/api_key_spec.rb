@@ -29,6 +29,8 @@ RSpec.describe Administrate::MCP::ApiKey do
   end
 
   describe '.authenticate' do
+    include ActiveSupport::Testing::TimeHelpers
+
     let(:admin) { create(:admin) }
     let(:token) { described_class.generate_token }
     let!(:api_key) do
@@ -46,6 +48,20 @@ RSpec.describe Administrate::MCP::ApiKey do
 
     it 'updates last_used_at' do
       expect { described_class.authenticate(token) }.to change { api_key.reload.last_used_at }.from(nil)
+    end
+
+    it 'updates last_used_at at most once a minute' do
+      freeze_time
+      described_class.authenticate(token)
+      first_use = Time.current
+
+      travel 59.seconds
+      expect(described_class.authenticate(token)).to eq(api_key)
+      expect(api_key.reload.last_used_at).to eq(first_use)
+
+      travel 1.second
+      described_class.authenticate(token)
+      expect(api_key.reload.last_used_at).to eq(first_use + 1.minute)
     end
 
     it 'returns nil for an invalid token' do
