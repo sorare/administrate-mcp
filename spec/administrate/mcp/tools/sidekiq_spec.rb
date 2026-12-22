@@ -15,6 +15,14 @@ RSpec.describe 'the Sidekiq tools' do
       expect(data).to eq('total_size' => 2)
     end
 
+    it 'loads the Sidekiq API, which requiring sidekiq alone does not' do
+      allow(described_class).to receive(:require).and_call_original
+
+      described_class.call(server_context:)
+
+      expect(described_class).to have_received(:require).with('sidekiq/api')
+    end
+
     it 'returns the entries when asked' do
       data = JSON.parse(described_class.call(include_entries: true, server_context:).content.first[:text])
 
