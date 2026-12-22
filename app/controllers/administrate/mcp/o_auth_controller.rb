@@ -43,13 +43,7 @@ module Administrate
 
       def authorize
         @application = OAuthApplication.find_by(client_id: params[:client_id])
-        error =
-          oauth_service.validate_authorize_params(
-            application: @application,
-            redirect_uri: params[:redirect_uri],
-            code_challenge_method: params[:code_challenge_method],
-            code_challenge: params[:code_challenge]
-          )
+        error = authorize_error(@application)
         return render plain: error, status: :bad_request if error
 
         assign_consent_details
@@ -57,18 +51,14 @@ module Administrate
       end
 
       def approve
-        application = find_application!
-        return unless application
+        application = OAuthApplication.find_by(client_id: params[:client_id])
+        redirect_uri = params[:redirect_uri]
+        denied = params[:deny].present?
+        error = denied ? oauth_service.validate_client(application:, redirect_uri:) : authorize_error(application)
+        return render plain: error, status: :bad_request if error
 
-        redirect_uri = validated_redirect_uri!(application)
-        return unless redirect_uri
-
-        if params[:deny].present?
-          return redirect_to callback_url(redirect_uri, error: 'access_denied'), allow_other_host: true
-        end
-
-        grant = create_access_grant(application, redirect_uri)
-        redirect_to callback_url(redirect_uri, code: grant.plaintext_token), allow_other_host: true
+        answer = denied ? { error: 'access_denied' } : { code: issue_code(application, redirect_uri) }
+        redirect_to callback_url(redirect_uri, **answer), allow_other_host: true
       end
 
       def token
@@ -99,6 +89,7 @@ module Administrate
       def handle_authorization_code
         result =
           oauth_service.exchange_authorization_code(
+            client_id: params[:client_id],
             code: params[:code],
             code_verifier: params[:code_verifier],
             redirect_uri: params[:redirect_uri]
@@ -107,7 +98,10 @@ module Administrate
       end
 
       def handle_refresh_token
-        result = oauth_service.exchange_refresh_token(refresh_token: params[:refresh_token])
+        result = oauth_service.exchange_refresh_token(
+          client_id: params[:client_id],
+          refresh_token: params[:refresh_token]
+        )
         render_token_result(result)
       end
 
@@ -121,7 +115,16 @@ module Administrate
         end
       end
 
-      def create_access_grant(application, redirect_uri)
+      def authorize_error(application)
+        oauth_service.validate_authorize_params(
+          application:,
+          redirect_uri: params[:redirect_uri],
+          code_challenge_method: params[:code_challenge_method],
+          code_challenge: params[:code_challenge]
+        )
+      end
+
+      def issue_code(application, redirect_uri)
         OAuthAccessGrant.issue(
           admin: current_admin,
           application:,
@@ -130,21 +133,7 @@ module Administrate
           code_challenge: params[:code_challenge],
           code_challenge_method: params[:code_challenge_method].presence || 'S256',
           scopes: params[:scope].to_s
-        )
-      end
-
-      def find_application!
-        application = OAuthApplication.find_by(client_id: params[:client_id])
-        render(plain: 'Unknown client_id', status: :bad_request) unless application
-        application
-      end
-
-      def validated_redirect_uri!(application)
-        uri = params[:redirect_uri]
-        return uri if oauth_service.valid_redirect_uri?(application, uri)
-
-        render(plain: 'Invalid redirect_uri', status: :bad_request)
-        nil
+        ).plaintext_token
       end
 
       # A registered callback may already carry a query string, so the response parameters are
