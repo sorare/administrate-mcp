@@ -64,6 +64,15 @@ RSpec.describe Administrate::MCP::ReportImprovement do
       expect(reported.first.message).to eq('slack is down')
     end
 
+    it 'reports the exception of the on_feedback hook to an on_error hook that takes the error id' do
+      reported = []
+      Administrate::MCP.config.on_feedback = ->(_report) { raise 'chat is down' }
+      Administrate::MCP.config.on_error = ->(exception, error_id:) { reported << [exception.message, error_id] }
+
+      expect(result).to be_success
+      expect(reported).to contain_exactly(['chat is down', a_string_matching(/\A\h{12}\z/)])
+    end
+
     context 'when the caller authenticated over OAuth' do
       let(:params) { { admin: create(:admin), category: 'description', suggestion: 'Missing field' } }
 

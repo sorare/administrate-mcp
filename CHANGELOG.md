@@ -8,6 +8,11 @@ minor release may change behaviour a host depends on; the entry says so when it 
 
 ## [Unreleased]
 
+### Fixed
+
+- An `on_error` object that only answers `call` is called with the exceptions of tools. An `on_error` that takes
+  `error_id:` is called with an error raised by `on_feedback`, which made the feedback tool fail.
+
 ## [0.14.0] - 2026-12-22
 
 ### Changed

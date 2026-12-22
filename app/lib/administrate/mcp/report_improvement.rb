@@ -62,7 +62,7 @@ module Administrate
       def notify(report)
         Administrate::MCP.config.on_feedback.call(report)
       rescue StandardError => e
-        Administrate::MCP.config.on_error.call(e)
+        BaseTool.report_error(e)
       end
     end
   end
