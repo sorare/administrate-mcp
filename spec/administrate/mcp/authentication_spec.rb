@@ -155,6 +155,17 @@ RSpec.describe Administrate::MCP::Authentication do
           .to raise_error(*refusal)
       end
 
+      it 'refuses the API key of an admin whom a default scope hides, as a soft deletion may' do
+        headers = { 'Authorization' => "Bearer #{token}" }
+        hidden_email = admin.email
+        Admin.send(:default_scope) { where.not(email: hidden_email) }
+
+        expect { described_class.authenticate!(instance_double(ActionDispatch::Request, headers:)) }
+          .to raise_error(*refusal)
+      ensure
+        Admin.default_scopes = []
+      end
+
       it 'refuses a fallback identity without an admin' do
         Administrate::MCP.config.identity_fallback = ->(_request) { described_class::Identity.new(scopes: ['write']) }
 

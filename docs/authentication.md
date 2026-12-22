@@ -76,14 +76,35 @@ end
 
 Both answer `true` by default.
 
-The credentials of an admin whose record is gone are always refused with 401 `inactive_admin`, without
-asking `admin_active`.
-
 A key's `write_access`, a token's scopes and a fallback identity's scopes say what the credential was
 granted, not what its admin may do today. So taking write permission away with `write_access_allowed`
 also disarms the keys and tokens the admin already holds. Answer it from the same permission that
 decides who may create a write-enabled key (`mcp_write_access_allowed?`, see
 [Admin integration](admin-integration.md#what-a-host-overrides)).
+
+### Deleted admins
+
+Destroying an admin, as the Destroy button of Administrate does, deletes their API keys, authorization
+codes and OAuth tokens in the same transaction. Their stored feedback is kept, without its link to the
+key.
+
+`delete`, `delete_all` and raw SQL run no callbacks, so they leave the credentials in the database, and
+so does destroying an admin whose class the application does not autoload. The credentials of an admin
+whose record is gone are refused anyway, with 401 `inactive_admin` and without asking `admin_active`.
+
+With soft deletion, what happens depends on how it is set up:
+
+| Soft deletion | The admin's credentials |
+| --- | --- |
+| runs the destroy callbacks | Deleted, and not restored with the admin. |
+| hides the record with a default scope | Refused. |
+| does neither | **Still accepted**, until `admin_active` refuses the admin. |
+
+For the last one, include the column in your rule:
+
+```ruby
+c.admin_active = ->(admin) { admin.deleted_at.nil? }
+```
 
 ## OAuth 2.1
 
