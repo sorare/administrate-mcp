@@ -108,7 +108,7 @@ whatever else it does well.
   strings through the global inflections, which would reintroduce the acronym problem the file
   naming rule above avoids.
 - **The only inflection the engine registers is `mcp` to `MCP`, and it registers it on the
-  engine's own autoloader, not in `ActiveSupport::Inflector`.** Registering it globally would
+  Zeitwerk autoloaders of the application, not in `ActiveSupport::Inflector`.** Registering it globally would
   change how the host application's own `camelize` behaves.
 
 ## Releasing

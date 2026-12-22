@@ -90,7 +90,7 @@ When a change depends on how the `mcp` gem behaves, read that gem's source for t
   references a host's constants, a recognised but invalid credential never falls back to
   `identity_fallback`, routes are Rack lambdas, file names avoid acronym-prone tokens, there is no
   foreign key on the admin column, and the only inflection (`mcp` to `MCP`) is registered on the
-  engine's own autoloader.
+  Zeitwerk autoloaders, never in `ActiveSupport::Inflector`.
 
 ## Errors
 

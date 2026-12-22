@@ -15,9 +15,8 @@ To cut a release:
 4. Tag the merge commit `vX.Y.Z` and push the tag. The workflow checks that the tag matches the
    version file, builds the gem and pushes it.
 
-One-time setup, done once by a RubyGems account owner. Because the gem does not exist on RubyGems
-yet, the first registration is a pending trusted publisher, created from the RubyGems profile rather
-than from a gem page, at https://rubygems.org/profile/oidc/pending_trusted_publishers. Its fields are:
+One-time setup, done once by an owner of the gem on RubyGems. The trusted publisher is registered on
+the gem's own trusted publishers page, with these fields:
 
 | Field | Value |
 | --- | --- |
@@ -29,8 +28,4 @@ than from a gem page, at https://rubygems.org/profile/oidc/pending_trusted_publi
 
 The environment has to match the `environment:` in `.github/workflows/release.yml` exactly. Create it
 in the repository under Settings, Environments, so you can add a required reviewer and limit who can
-publish. After the first release the same entry appears on the gem's own trusted publishers page.
-
-If the pending registration is not available, the fallback is to push the first version by hand with
-`gem build` and `gem push` from an account with multi-factor authentication enabled, then register
-the trusted publisher on the gem page for later releases.
+publish.
