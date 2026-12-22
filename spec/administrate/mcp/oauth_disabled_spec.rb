@@ -49,6 +49,11 @@ RSpec.describe 'a host that runs without the engine OAuth server' do
     expect { Rails.application.eager_load! }.not_to raise_error
   end
 
+  it 'deletes the API keys of an admin who is destroyed' do
+    expect { admin.destroy! }.not_to raise_error
+    expect(Administrate::MCP::ApiKey.where(admin_id: admin.id)).to be_empty
+  end
+
   it 'authenticates an API key' do
     identity = Administrate::MCP::Authentication.authenticate!(request_with('Authorization' => "Bearer #{token}"))
 

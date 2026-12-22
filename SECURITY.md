@@ -58,7 +58,8 @@ misconfigured host is a host-side issue, not a vulnerability in the engine.
   skip the audience check in that case; it returns no identity.
 - `config.admin_active` lets a host revoke every credential an admin holds in one place: it is
   checked on every authenticated call, so deactivating an admin takes effect immediately even
-  though the API keys and OAuth tokens they were issued are not themselves touched.
+  though the API keys and OAuth tokens they were issued are not themselves touched. A credential
+  whose admin no longer exists is refused without asking it.
 - A credential that is recognised but invalid, such as a revoked API key or an expired OAuth token,
   raises immediately and never falls through to `identity_fallback`. Only a bearer token the engine
   does not recognise at all reaches the fallback, so a revoked credential cannot be laundered into

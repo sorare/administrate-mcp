@@ -42,7 +42,7 @@ module Administrate
         return missing_parameter('code') if code.blank?
 
         grant = find_valid_grant(code)
-        return error_result('invalid_grant') unless grant && issued_to?(grant, client_id)
+        return error_result('invalid_grant') unless grant && exchangeable?(grant, client_id)
         return error_result('invalid_grant', 'redirect_uri mismatch') if redirect_uri_mismatch?(grant, redirect_uri)
         unless grant.verify_code_challenge(code_verifier.to_s)
           return error_result('invalid_grant', 'PKCE verification failed')
@@ -56,7 +56,9 @@ module Administrate
         return missing_parameter('refresh_token') if refresh_token.blank?
 
         old_token = OAuthAccessToken.active.find_by_refresh_token(refresh_token.to_s)
-        return error_result('invalid_grant') unless old_token && !old_token.expired? && issued_to?(old_token, client_id)
+        unless old_token && !old_token.expired? && exchangeable?(old_token, client_id)
+          return error_result('invalid_grant')
+        end
 
         exchange(old_token)
       end
@@ -77,8 +79,8 @@ module Administrate
         nil
       end
 
-      def issued_to?(credential, client_id)
-        credential.application&.client_id == client_id
+      def exchangeable?(credential, client_id)
+        credential.application&.client_id == client_id && Authentication.active_admin?(credential.admin)
       end
 
       def missing_parameter(name)

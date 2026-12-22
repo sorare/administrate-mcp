@@ -142,8 +142,8 @@ Administrate::MCP.configure do |c|
 end
 ```
 
-Set `admin_active` to your own rule. By default it accepts every admin, so a key or token keeps
-working after its owner loses access. See
+Set `admin_active` to your own rule. By default it accepts every admin whose record exists, so a key
+or token keeps working after its owner is deactivated or loses their admin role. See
 [Taking access away](docs/authentication.md#taking-access-away).
 
 ### 3. Run the migrations
@@ -278,8 +278,9 @@ The full reference covers the options, params, routed controllers, settings and 
 - API keys, OAuth access and refresh tokens and OAuth authorization codes are stored as SHA-256
   digests, never in plaintext.
 - A recognised credential that fails (revoked, expired) never falls back to `identity_fallback`.
-- `admin_active` is checked on every call, for API keys, OAuth tokens and fallback identities. It
-  accepts everyone until you set it.
+- `admin_active` is checked on every call, for API keys, OAuth tokens and fallback identities. Until
+  you set it, it accepts every admin whose record exists. A credential whose admin was deleted is
+  always refused.
 - The Cloudflare Access verifier fails closed: with a blank team domain or audience it refuses every
   request rather than admit an unverified one.
 - Client registration is open, so [rate limit the OAuth endpoints](docs/oauth.md#rate-limiting).

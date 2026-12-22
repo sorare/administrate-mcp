@@ -177,6 +177,25 @@ RSpec.describe Administrate::MCP::JsonRpcController do
       end
     end
 
+    context 'with the API key of an admin whose row is gone' do
+      before do
+        Administrate::MCP.config.authorization = Administrate::MCP::Authorization::Permissive.new
+        create(:widget)
+        admin.delete
+      end
+
+      it 'returns 401 with X-Auth-Error: inactive_admin and no record' do
+        post '/',
+             params: { jsonrpc: '2.0', method: 'tools/call', id: 1,
+                       params: { name: 'admin_resource_list', arguments: { resource: 'widget' } } }.to_json,
+             headers: headers
+
+        expect(response).to have_http_status(:unauthorized)
+        expect(response.headers['X-Auth-Error']).to eq('inactive_admin')
+        expect(response.parsed_body).not_to have_key('result')
+      end
+    end
+
     context 'when the host reports the admin as no longer active' do
       before { Administrate::MCP.config.admin_active = ->(_admin) { false } }
 

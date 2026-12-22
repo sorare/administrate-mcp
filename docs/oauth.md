@@ -80,7 +80,8 @@ redirect URI exactly.
 
 `POST /oauth/token` requires the `client_id`, and the `code` or the `refresh_token` of its grant type.
 Without one of them, the answer is 400 `invalid_request`. A code or a refresh token issued to another
-client answers 400 `invalid_grant` and stays unspent.
+client, or whose admin is [no longer active](authentication.md#taking-access-away), answers 400
+`invalid_grant` and stays unspent.
 
 | Token | Lifetime |
 | --- | --- |

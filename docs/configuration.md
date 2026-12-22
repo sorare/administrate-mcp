@@ -82,7 +82,7 @@ A proc can receive `nil`, when there is no request.
 | --- | --- | --- |
 | `current_admin` | returns `nil` | Proc taking a controller, returning the signed-in admin. The OAuth consent screen and the API key console call it. |
 | `sign_in` | `nil` (renders 401) | Proc taking the OAuth controller, sending an anonymous visitor to sign in. |
-| `admin_active` | returns `true` | Proc taking the authenticated admin. `false` refuses the call with 401 `inactive_admin`. |
+| `admin_active` | returns `true` | Proc taking the authenticated admin. `false` refuses the call with 401 `inactive_admin`. An admin whose record is gone is always refused, without calling it. |
 | `write_access_allowed` | returns `true` | Proc taking the authenticated admin. `false` removes the `write` scope from the call. |
 | `identity_fallback` | returns `nil` | Proc taking the request, returning an `Authentication::Identity` or `nil`. |
 | `api_key_token_prefix` | `'amcp_'` | Prefix that marks a bearer token as an API key. A blank prefix raises `ArgumentError`. |
@@ -291,7 +291,7 @@ which the client shows and can act on.
 | What fails | HTTP | How it reaches the client |
 | --- | --- | --- |
 | No credential, or an unknown, revoked or expired API key or OAuth token | 401 | `WWW-Authenticate` and `X-Auth-Error`, JSON-RPC error `-32001`. |
-| An admin whom `admin_active` rejects | 401 | `X-Auth-Error: inactive_admin`, JSON-RPC error `-32001`. |
+| An admin whom `admin_active` rejects, or whose record is gone | 401 | `X-Auth-Error: inactive_admin`, JSON-RPC error `-32001`. |
 | A credential without the scope a tool of your own requires, such as `write` | 403 | JSON-RPC error `-32003`, `X-Auth-Error: forbidden`. |
 | The tool's `requires_roles` (or `default_required_roles`), checked by `authorize_roles!` | 403 | As a missing scope, for now ([#11](https://github.com/sorare/administrate-mcp/issues/11)). |
 | A built-in write tool called without the `write` scope | 200 | The tool is not published to that caller: JSON-RPC error `-32602`, `Tool not found`. |
@@ -308,7 +308,7 @@ which the client shows and can act on.
 | `unknown` | No bearer token. |
 | `api_key` | An unknown or revoked API key. |
 | `oauth` | An invalid, expired or revoked OAuth token, or an unrecognised bearer token that no fallback accepted. |
-| `inactive_admin` | `admin_active` answered `false`. |
+| `inactive_admin` | `admin_active` answered `false`, or the admin's record is gone. |
 | chosen by the fallback | An `ExternalIdentityError`, `external` by default. |
 | `forbidden` | A 403. |
 

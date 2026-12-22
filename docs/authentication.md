@@ -57,7 +57,7 @@ every existing key stops matching, and its holder needs a new one.
 
 ## Taking access away
 
-**A credential outlives the admin who holds it.** Removing someone's admin role, or
+**A credential outlives the access of the admin who holds it.** Removing someone's admin role, or
 deactivating or anonymizing their account, does nothing to a key or a token they already have, and a
 tool such as `sidekiq_retries` never consults the authorization adapter. Set `admin_active` so that
 every call checks the person, not only the credential:
@@ -71,7 +71,7 @@ end
 
 | Setting | Asked | When it answers `false` |
 | --- | --- | --- |
-| `admin_active` | on every call, for API keys, OAuth tokens and fallback identities | The call is refused with 401 `inactive_admin`. |
+| `admin_active` | on every call, for API keys, OAuth tokens and fallback identities, and when a client exchanges an authorization code or a refresh token | The call is refused with 401 `inactive_admin`, and the exchange with `invalid_grant`. |
 | `write_access_allowed` | on every call | The `write` scope is removed from the call. |
 
 Both answer `true` by default.
@@ -81,6 +81,30 @@ granted, not what its admin may do today. So taking write permission away with `
 also disarms the keys and tokens the admin already holds. Answer it from the same permission that
 decides who may create a write-enabled key (`mcp_write_access_allowed?`, see
 [Admin integration](admin-integration.md#what-a-host-overrides)).
+
+### Deleted admins
+
+Destroying an admin, as the Destroy button of Administrate does, deletes their API keys, authorization
+codes and OAuth tokens in the same transaction. Their stored feedback is kept, without its link to the
+key.
+
+`delete`, `delete_all` and raw SQL run no callbacks, so they leave the credentials in the database, and
+so does destroying an admin whose class the application does not autoload. The credentials of an admin
+whose record is gone are refused anyway, with 401 `inactive_admin` and without asking `admin_active`.
+
+With soft deletion, what happens depends on how it is set up:
+
+| Soft deletion | The admin's credentials |
+| --- | --- |
+| runs the destroy callbacks | Deleted, and not restored with the admin. |
+| hides the record with a default scope | Refused. |
+| does neither | **Still accepted**, until `admin_active` refuses the admin. |
+
+For the last one, include the column in your rule:
+
+```ruby
+c.admin_active = ->(admin) { admin.deleted_at.nil? }
+```
 
 ## OAuth 2.1
 
@@ -119,7 +143,8 @@ The callable receives the request and answers one of:
 | `nil` | The refusal stands. |
 | raises `ExternalIdentityError` | "I know who this is and they have no account": 401 with your `auth_error_type` as `X-Auth-Error`, JSON-RPC code `-32001`. |
 
-`admin_active` applies to fallback identities too.
+`admin_active` applies to fallback identities too, and an identity without an `admin` is refused with
+401 `inactive_admin`.
 
 ### Cloudflare Access
 

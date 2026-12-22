@@ -31,6 +31,13 @@ RSpec.describe 'a host that never turns on feedback persistence' do
     expect { Rails.application.eager_load! }.not_to raise_error
   end
 
+  it 'deletes the API keys of an admin who is destroyed' do
+    api_key = create(:administrate_mcp_api_key, admin:)
+
+    expect { admin.destroy! }.not_to raise_error
+    expect(Administrate::MCP::ApiKey).not_to exist(id: api_key.id)
+  end
+
   it 'runs the report_mcp_improvement tool without touching the table' do
     result = Administrate::MCP::Tools::ReportImprovement.call(
       server_context: { admin: }, category: 'description', suggestion: 'Unclear'

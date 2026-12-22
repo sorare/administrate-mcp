@@ -15,6 +15,10 @@ minor release may change behaviour a host depends on; the entry says so when it 
 - **Behaviour change:** the consent screen accepts an `http` loopback redirect URI only when the client registered one
   with the same path and query. The port and the loopback host may still differ. It accepted any loopback
   URI, even for a client that registered none.
+- **Behaviour change:** destroying an admin deletes their API keys, authorization codes and OAuth tokens in the same
+  transaction. Their stored feedback is kept, without its link to the key. The rows were left in the database.
+- `POST /oauth/token` answers `invalid_grant` for an admin whom `config.admin_active` rejects. It issued a token that
+  every call then refused.
 - The README and the docs are rewritten. The reference moved from the README to pages of its own under `docs/`, with new
   ones for the built-in tools, actions, custom tools and feedback.
 
@@ -32,6 +36,12 @@ minor release may change behaviour a host depends on; the entry says so when it 
 - A consent request without a `code_challenge` is refused with a 400. It showed the consent screen, then raised an
   error on approval. An approval with a malformed challenge or a method other than `S256` is refused too.
 - `POST /oauth/token` without a `code` or a `refresh_token` answers `invalid_request`. It raised a `TypeError`.
+
+### Security
+
+- **Behaviour change:** an API key, an OAuth token or a fallback identity whose admin no longer exists is refused with
+  401 `inactive_admin`. With the default `config.admin_active`, the key or token of a deleted admin was still
+  accepted. `config.admin_active` is no longer called without an admin.
 
 ## [0.14.0] - 2026-12-22
 
