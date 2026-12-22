@@ -314,8 +314,8 @@ See [Returning data from an action](dashboards.md#returning-data-from-an-action)
   `defines?(admin, record_or_class, predicate)` to say which predicates it decides. A `predicate:`
   that you name is always checked.
 
-A refusal is a tool error, at the preview and at the run, never an HTTP 403. See
-[Errors](configuration.md#errors).
+A refusal by the predicate is a tool error, at the preview and at the run, never an HTTP 403. A missing
+role answers HTTP 403, as for every tool. See [Errors](configuration.md#errors).
 
 ## Action settings
 

@@ -74,7 +74,7 @@ class ArticleDashboard < Administrate::BaseDashboard
     description 'Publish an article.'
     param :title, :string, description: 'The title.'
     run do |admin:, params:|
-      Articles::Publish.call(admin:, **params.slice(:title, :cover, :contract)).article
+      Articles::Publish.call(admin:, **params.slice(:title, :cover, :contract).symbolize_keys).article
     end
   end
 end

@@ -31,12 +31,17 @@ Administrate::MCP.configure do |c|
   c.writes.enabled = true
 
   # Required: signs the admin into the request the controller gets. Shared with routed actions.
-  c.actions.sign_in = ->(env, admin) { env['warden'].set_user(admin, scope: :administrator, store: false) }
+  c.actions.sign_in = lambda do |env, admin|
+    env['warden'] = Warden::Proxy.new(env, Warden::Manager.new(nil, &Devise.warden_config)).tap do |warden|
+      warden.set_user(admin, scope: :administrator, store: false, run_callbacks: false)
+    end
+  end
 end
 ```
 
-The sample assumes `env['warden']` exists. The request is built in memory and no middleware runs on
-it, so see [Action settings](actions.md#action-settings) for a complete Devise version.
+The sample is for Devise. The request is built in memory and no middleware runs on it, so `sign_in`
+sets up whatever your controllers read the current admin from. See
+[Action settings](actions.md#action-settings).
 
 The tool is published to callers with the `write` scope. Like every tool, it is gated by
 `default_required_roles`. When the controllers authorize writes themselves, clear the roles for this
@@ -162,7 +167,8 @@ written there (`config.actions.environment`).
 adapter's `scope`, by `id`.
 
 **Authorization.** The adapter decides `create?` (against a new instance) or `update?` (against the
-record) when it defines that predicate, as for routed actions. The controller authorizes again.
+record) when it defines that predicate, and the controller authorizes again. When the adapter does not
+define it, the controller alone decides, whereas a routed action is refused.
 
 **Attributes.**
 

@@ -82,7 +82,7 @@ specific goes through `Administrate::MCP.configure` and your dashboards.
 | --- | --- |
 | List resources, list and search records, show records | By default. |
 | `report_mcp_improvement` (feedback, changes none of your records) | By default. |
-| `sidekiq_retries`, `sidekiq_stats` | When Sidekiq is loaded ([details](docs/tools.md#which-tools-are-published)). No policy applies, only roles. |
+| `sidekiq_retries`, `sidekiq_stats` | When Sidekiq is loaded; `sidekiq_stats` also needs `config.sidekiq_stats_provider` ([details](docs/tools.md#which-tools-are-published)). No policy applies, only roles. |
 | `admin_resource_action` | When a dashboard declares an action. Needs the `write` scope. |
 | `admin_resource_write` | When `config.writes.enabled` is `true`. Needs the `write` scope. |
 | `uploads_prepare` | When uploads are enabled. Needs the `write` scope. |
