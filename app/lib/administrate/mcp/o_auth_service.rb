@@ -42,7 +42,9 @@ module Administrate
 
       def exchange_refresh_token(refresh_token:)
         old_token = OAuthAccessToken.active.find_by_refresh_token(refresh_token)
-        return error_result('invalid_grant') unless old_token && !old_token.expired?
+        unless old_token && !old_token.expired? && Authentication.active_admin?(old_token.admin)
+          return error_result('invalid_grant')
+        end
 
         exchange(old_token)
       end
@@ -71,7 +73,7 @@ module Administrate
 
       def find_valid_grant(code)
         grant = OAuthAccessGrant.find_by_token(code)
-        grant if grant && !grant.revoked? && !grant.expired?
+        grant if grant && !grant.revoked? && !grant.expired? && Authentication.active_admin?(grant.admin)
       end
 
       def redirect_uri_mismatch?(grant, redirect_uri)

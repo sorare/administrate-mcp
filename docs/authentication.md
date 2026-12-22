@@ -68,7 +68,24 @@ this is and they have no account": it answers 401 with the `auth_error_type` you
 A credential outlives the admin who holds it: revoking someone's admin role, deactivating or
 anonymizing their account does nothing to a key or token they were already issued, and a tool such as
 `sidekiq_retries` never consults the authorization adapter. Set `admin_active` so every call
-re-checks the person, not only the credential.
+re-checks the person, not only the credential. It is also asked when a client exchanges an OAuth
+authorization code or refresh token.
+
+The credentials of an admin whose record is gone are always refused with 401 `inactive_admin`, without
+asking `admin_active`. Their rows stay in the database. To remove them with the admin, declare the
+associations on your admin model, with your `admin_foreign_key`:
+
+```ruby
+class Administrator < ApplicationRecord
+  with_options foreign_key: :admin_id, inverse_of: false, dependent: :destroy do
+    has_many :mcp_api_keys, class_name: 'Administrate::MCP::ApiKey'
+    has_many :mcp_oauth_access_grants, class_name: 'Administrate::MCP::OAuthAccessGrant'
+    has_many :mcp_oauth_access_tokens, class_name: 'Administrate::MCP::OAuthAccessToken'
+  end
+end
+```
+
+Destroying a key keeps its stored feedback and clears the link to the key.
 
 The JSON-RPC endpoint authenticates by bearer token only and never reads the session cookie: hosts
 routinely share a session across sibling subdomains, and a browser signed into the admin UI must not

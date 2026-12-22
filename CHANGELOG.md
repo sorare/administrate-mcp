@@ -8,6 +8,17 @@ minor release may change behaviour a host depends on; the entry says so when it 
 
 ## [Unreleased]
 
+### Changed
+
+- `POST /oauth/token` answers `invalid_grant` for an admin whom `config.admin_active` rejects. It issued a token that
+  every call then refused.
+
+### Security
+
+- **Behaviour change:** an API key, an OAuth token or a fallback identity whose admin no longer exists is refused with
+  401 `inactive_admin`. With the default `config.admin_active`, the key or token of a deleted admin was still
+  accepted. `config.admin_active` is no longer called without an admin.
+
 ## [0.14.0] - 2026-12-22
 
 ### Changed

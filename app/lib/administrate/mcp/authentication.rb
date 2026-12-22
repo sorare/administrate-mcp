@@ -98,6 +98,10 @@ module Administrate
           active!(fallback)
         end
 
+        def active_admin?(admin)
+          !admin.nil? && Administrate::MCP.config.admin_active.call(admin)
+        end
+
         private
 
         # With the OAuth server off the table may not even exist, so it is never queried and an
@@ -122,9 +126,8 @@ module Administrate
         end
 
         def active!(identity)
-          config = Administrate::MCP.config
-          raise InactiveAdminError, 'Admin is no longer active' unless config.admin_active.call(identity.admin)
-          return identity if config.write_access_allowed.call(identity.admin)
+          raise InactiveAdminError, 'Admin is no longer active' unless active_admin?(identity.admin)
+          return identity if Administrate::MCP.config.write_access_allowed.call(identity.admin)
 
           Identity.new(admin: identity.admin, scopes: identity.scopes.to_a.map(&:to_s) - [ApiKey::WRITE_SCOPE])
         end

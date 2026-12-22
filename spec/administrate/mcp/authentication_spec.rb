@@ -135,6 +135,45 @@ RSpec.describe Administrate::MCP::Authentication do
       end
     end
 
+    context 'when the row of the admin is gone' do
+      let(:refusal) { [described_class::InactiveAdminError, 'Admin is no longer active'] }
+
+      it 'refuses their API key' do
+        headers = { 'Authorization' => "Bearer #{token}" }
+        admin.delete
+
+        expect { described_class.authenticate!(instance_double(ActionDispatch::Request, headers:)) }
+          .to raise_error(*refusal)
+      end
+
+      it 'refuses their OAuth access token' do
+        oauth_token = create(:administrate_mcp_oauth_access_token, admin:)
+        headers = { 'Authorization' => "Bearer #{oauth_token.plaintext_token}" }
+        admin.delete
+
+        expect { described_class.authenticate!(instance_double(ActionDispatch::Request, headers:)) }
+          .to raise_error(*refusal)
+      end
+
+      it 'refuses a fallback identity without an admin' do
+        Administrate::MCP.config.identity_fallback = ->(_request) { described_class::Identity.new(scopes: ['write']) }
+
+        expect { described_class.authenticate!(instance_double(ActionDispatch::Request, headers: {})) }
+          .to raise_error(*refusal)
+      end
+
+      it 'does not ask the host about an admin who does not exist' do
+        asked = []
+        Administrate::MCP.config.admin_active = ->(candidate) { asked << candidate }
+        headers = { 'Authorization' => "Bearer #{token}" }
+        admin.delete
+
+        expect { described_class.authenticate!(instance_double(ActionDispatch::Request, headers:)) }
+          .to raise_error(*refusal)
+        expect(asked).to be_empty
+      end
+    end
+
     context 'when the host reports the admin as no longer active' do
       before { Administrate::MCP.config.admin_active = ->(_admin) { false } }
 

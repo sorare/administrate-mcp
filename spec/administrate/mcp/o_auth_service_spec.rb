@@ -82,6 +82,27 @@ RSpec.describe Administrate::MCP::OAuthService do
                                           redirect_uri: grant.redirect_uri)
     end
 
+    def refresh(token)
+      service.exchange_refresh_token(refresh_token: token.plaintext_refresh_token)
+    end
+
+    it 'refuses the credentials of an admin the host reports as no longer active, and leaves them unspent' do
+      Administrate::MCP.config.admin_active = ->(_admin) { false }
+      grant = create(:administrate_mcp_oauth_access_grant)
+      token = create(:administrate_mcp_oauth_access_token)
+
+      expect([exchange_code(grant), refresh(token)].map(&:error)).to eq(%w[invalid_grant invalid_grant])
+      expect([grant, token].map { |credential| credential.reload.revoked? }).to eq([false, false])
+    end
+
+    it 'refuses the credentials of an admin whose row is gone' do
+      grant = create(:administrate_mcp_oauth_access_grant)
+      token = create(:administrate_mcp_oauth_access_token)
+      [grant, token].each { |credential| credential.admin.delete }
+
+      expect([exchange_code(grant), refresh(token)].map(&:error)).to eq(%w[invalid_grant invalid_grant])
+    end
+
     it 'exchanges an authorization code once when two exchanges overlap' do
       grant = create(:administrate_mcp_oauth_access_grant)
 
