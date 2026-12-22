@@ -8,11 +8,15 @@ minor release may change behaviour a host depends on; the entry says so when it 
 
 ## [Unreleased]
 
+## [0.14.0] - 2026-12-22
+
 ### Changed
 
-- **Behaviour change:** when `query` is the uuid primary key of a record, `admin_resource_list` looks that record up
-  by its key and answers it alone. Before, it read the whole table and also answered any record that held
-  that uuid in another searchable text column; `*<uuid>*` still finds those.
+- **Behaviour change:** when `query` is the uuid primary key of a record, and that key is the only uuid column
+  searched, `admin_resource_list` looks that record up by its key and answers it alone. Before, it read the whole
+  table and also answered any record that held that uuid in another searchable text column; `*<uuid>*` still finds
+  those. When another uuid column is searched, such as a foreign key, every record that holds the uuid is answered,
+  as before.
 - **Behaviour change:** `admin_resource_list` applies `filters` before `query`, so an index on a filtered column serves
   the search, and `meta.match` is decided among the records the filters keep. An exact match the filters
   leave out no longer hides the records that contain the term.
@@ -39,7 +43,8 @@ minor release may change behaviour a host depends on; the entry says so when it 
   what to narrow. The exception still goes to `config.on_error`.
 - The pages of `admin_resource_list` sorted by a column without an index could repeat or miss records that hold the same
   value. Those records now come in the order of the primary key, unless the dashboard hides it. A sort an index
-  serves is left as it is, since the extra key could make it read far more rows.
+  serves is left as it is, since the extra key could make it read far more rows. A model with a composite
+  primary key, and an `MCP_BASE_SCOPE` with a `select` or a `group` of its own, keep their order as it was.
 - `expand` ran one query per expanded record for each `belongs_to` its dashboard lists. It now loads them with one
   query per association.
 
@@ -682,7 +687,8 @@ controller already does the work can drop `run` to go through the controller; se
   took the gem from git before 0.1.0 must reinstall its migrations rather than migrate
   incrementally.
 
-[Unreleased]: https://github.com/sorare/administrate-mcp/compare/v0.13.0...HEAD
+[Unreleased]: https://github.com/sorare/administrate-mcp/compare/v0.14.0...HEAD
+[0.14.0]: https://github.com/sorare/administrate-mcp/compare/v0.13.0...v0.14.0
 [0.13.0]: https://github.com/sorare/administrate-mcp/compare/v0.12.0...v0.13.0
 [0.12.0]: https://github.com/sorare/administrate-mcp/compare/v0.11.0...v0.12.0
 [0.11.0]: https://github.com/sorare/administrate-mcp/compare/v0.10.0...v0.11.0
