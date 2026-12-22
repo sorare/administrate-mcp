@@ -8,6 +8,8 @@ minor release may change behaviour a host depends on; the entry says so when it 
 
 ## [Unreleased]
 
+## [0.15.0] - 2026-12-22
+
 ### Changed
 
 - **Behaviour change:** `POST /oauth/token` requires the `client_id` of the client the code or the refresh token was
@@ -722,7 +724,8 @@ controller already does the work can drop `run` to go through the controller; se
   took the gem from git before 0.1.0 must reinstall its migrations rather than migrate
   incrementally.
 
-[Unreleased]: https://github.com/sorare/administrate-mcp/compare/v0.14.0...HEAD
+[Unreleased]: https://github.com/sorare/administrate-mcp/compare/v0.15.0...HEAD
+[0.15.0]: https://github.com/sorare/administrate-mcp/compare/v0.14.0...v0.15.0
 [0.14.0]: https://github.com/sorare/administrate-mcp/compare/v0.13.0...v0.14.0
 [0.13.0]: https://github.com/sorare/administrate-mcp/compare/v0.12.0...v0.13.0
 [0.12.0]: https://github.com/sorare/administrate-mcp/compare/v0.11.0...v0.12.0
