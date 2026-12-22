@@ -46,6 +46,18 @@ RSpec.describe Administrate::MCP::ReportImprovement do
       expect(result.report.api_key).to eq(api_key)
     end
 
+    it 'attaches the key used last rather than one never used' do
+      create(:administrate_mcp_api_key, admin:, last_used_at: nil)
+
+      expect(result.report.api_key).to eq(api_key)
+    end
+
+    it 'attaches a key never used when the admin has no other' do
+      api_key.update!(last_used_at: nil)
+
+      expect(result.report.api_key).to eq(api_key)
+    end
+
     it 'hands the report to the on_feedback hook, carrying the persisted record' do
       seen = []
       Administrate::MCP.config.on_feedback = ->(report) { seen << report }

@@ -56,7 +56,7 @@ module Administrate
       end
 
       def latest_api_key
-        ApiKey.active.where(admin:).order(last_used_at: :desc).first
+        ApiKey.active.where(admin:).order(ApiKey.arel_table[:last_used_at].desc.nulls_last).first
       end
 
       def notify(report)
