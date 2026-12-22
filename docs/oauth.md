@@ -37,8 +37,20 @@ Registration accepts `localhost`, `127.0.0.1`, `::1` and any `*.localhost` subdo
 hosts, and issues authorization codes to them over plain http rather than requiring https.
 `*.localhost` covers parallel development checkouts running on different subdomains. The match is
 made on the parsed hostname, so a redirect URI on a host such as `localhost.attacker.com` is
-rejected. Set `allow_localhost_redirects = false` to require https for every redirect URI, including
-loopback ones.
+rejected.
+
+At the consent step, the redirect URI must be one the client registered. For an http loopback URI, only
+the path and the query have to match, so the port and the loopback host may differ. A client that
+registered no loopback URI cannot use one.
+
+Set `allow_localhost_redirects = false` to refuse new http loopback registrations and to compare every
+redirect URI exactly.
+
+## Token requests
+
+`POST /oauth/token` requires the `client_id`, for both grant types. Without it, the answer is 400
+`invalid_request`. A code or a refresh token issued to another client answers 400 `invalid_grant` and
+stays unspent.
 
 ## Rate limiting
 

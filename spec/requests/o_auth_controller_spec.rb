@@ -200,12 +200,13 @@ RSpec.describe Administrate::MCP::OAuthController do
       expect(response.body).to include('Invalid code_challenge format')
     end
 
-    it 'renders without a code_challenge' do
+    it 'rejects a request without a code_challenge' do
       get '/mcp/oauth/authorize',
           params: { client_id: application.client_id, redirect_uri: application.redirect_uris.first },
           headers: signed_in
 
-      expect(response).to have_http_status(:ok)
+      expect(response).to have_http_status(:bad_request)
+      expect(response.body).to eq('code_challenge is required')
     end
 
     context 'when not authenticated' do
@@ -284,6 +285,25 @@ RSpec.describe Administrate::MCP::OAuthController do
       expect(response.body).to eq('Invalid redirect_uri')
     end
 
+    {
+      'a missing code_challenge' => [{ code_challenge: '' }, 'code_challenge is required'],
+      'a malformed code_challenge' => [{ code_challenge: 'tooshort' }, 'Invalid code_challenge format'],
+      'a non-S256 code_challenge_method' => [{ code_challenge_method: 'plain' },
+                                             'Unsupported code_challenge_method, must be S256']
+    }.each do |fault, (params, message)|
+      it "refuses #{fault} without issuing a grant" do
+        expect do
+          post '/mcp/oauth/authorize',
+               params: { client_id: application.client_id, redirect_uri: application.redirect_uris.first,
+                         code_challenge: valid_code_challenge, **params },
+               headers: signed_in
+        end.not_to change(Administrate::MCP::OAuthAccessGrant, :count)
+
+        expect(response).to have_http_status(:bad_request)
+        expect(response.body).to eq(message)
+      end
+    end
+
     context 'with forgery protection on, as in production' do
       around do |example|
         previous = ActionController::Base.allow_forgery_protection
@@ -358,6 +378,7 @@ RSpec.describe Administrate::MCP::OAuthController do
         post '/oauth/token',
              params: {
                grant_type: 'authorization_code',
+               client_id: grant.application.client_id,
                code: grant.plaintext_token,
                code_verifier: verifier,
                redirect_uri: grant.redirect_uri
@@ -373,7 +394,8 @@ RSpec.describe Administrate::MCP::OAuthController do
 
       it 'revokes the grant after use' do
         post '/oauth/token',
-             params: { grant_type: 'authorization_code', code: grant.plaintext_token, code_verifier: verifier }
+             params: { grant_type: 'authorization_code', client_id: grant.application.client_id,
+                       code: grant.plaintext_token, code_verifier: verifier }
 
         expect(grant.reload).to be_revoked
       end
@@ -382,6 +404,7 @@ RSpec.describe Administrate::MCP::OAuthController do
         post '/oauth/token',
              params: {
                grant_type: 'authorization_code',
+               client_id: grant.application.client_id,
                code: grant.plaintext_token,
                code_verifier: verifier,
                redirect_uri: 'https://evil.com/callback'
@@ -392,10 +415,32 @@ RSpec.describe Administrate::MCP::OAuthController do
                                                 'error_description' => 'redirect_uri mismatch')
       end
 
+      it 'refuses a code issued to another client, and leaves it usable' do
+        other = create(:administrate_mcp_oauth_application)
+
+        post '/oauth/token',
+             params: { grant_type: 'authorization_code', client_id: other.client_id,
+                       code: grant.plaintext_token, code_verifier: verifier }
+
+        expect(response).to have_http_status(:bad_request)
+        expect(response.parsed_body['error']).to eq('invalid_grant')
+        expect(grant.reload).not_to be_revoked
+      end
+
+      it 'requires the client_id' do
+        post '/oauth/token',
+             params: { grant_type: 'authorization_code', code: grant.plaintext_token, code_verifier: verifier }
+
+        expect(response).to have_http_status(:bad_request)
+        expect(response.parsed_body).to eq('error' => 'invalid_request',
+                                           'error_description' => 'client_id is required')
+      end
+
       it 'refuses an invalid code_verifier' do
         post '/oauth/token',
              params: {
-               grant_type: 'authorization_code', code: grant.plaintext_token, code_verifier: 'wrong_verifier'
+               grant_type: 'authorization_code', client_id: grant.application.client_id,
+               code: grant.plaintext_token, code_verifier: 'wrong_verifier'
              }
 
         expect(response).to have_http_status(:bad_request)
@@ -409,7 +454,8 @@ RSpec.describe Administrate::MCP::OAuthController do
 
         it 'refuses the exchange' do
           post '/oauth/token',
-               params: { grant_type: 'authorization_code', code: grant.plaintext_token, code_verifier: verifier }
+               params: { grant_type: 'authorization_code', client_id: grant.application.client_id,
+                         code: grant.plaintext_token, code_verifier: verifier }
 
           expect(response).to have_http_status(:bad_request)
         end
@@ -420,7 +466,8 @@ RSpec.describe Administrate::MCP::OAuthController do
 
         it 'refuses the exchange' do
           post '/oauth/token',
-               params: { grant_type: 'authorization_code', code: grant.plaintext_token, code_verifier: verifier }
+               params: { grant_type: 'authorization_code', client_id: grant.application.client_id,
+                         code: grant.plaintext_token, code_verifier: verifier }
 
           expect(response).to have_http_status(:bad_request)
         end
@@ -432,16 +479,37 @@ RSpec.describe Administrate::MCP::OAuthController do
 
       it 'issues a new token pair' do
         post '/oauth/token',
-             params: { grant_type: 'refresh_token', refresh_token: access_token.plaintext_refresh_token }
+             params: { grant_type: 'refresh_token', client_id: access_token.application.client_id,
+                       refresh_token: access_token.plaintext_refresh_token }
 
         expect(response).to have_http_status(:ok)
         expect(response.parsed_body['access_token']).to be_present
         expect(response.parsed_body['access_token']).not_to eq(access_token.plaintext_token)
       end
 
-      it 'revokes the old token' do
+      it 'refuses a token issued to another client, and leaves it usable' do
+        other = create(:administrate_mcp_oauth_application)
+
+        post '/oauth/token',
+             params: { grant_type: 'refresh_token', client_id: other.client_id,
+                       refresh_token: access_token.plaintext_refresh_token }
+
+        expect(response).to have_http_status(:bad_request)
+        expect(response.parsed_body['error']).to eq('invalid_grant')
+        expect(access_token.reload).not_to be_revoked
+      end
+
+      it 'requires the client_id' do
         post '/oauth/token',
              params: { grant_type: 'refresh_token', refresh_token: access_token.plaintext_refresh_token }
+
+        expect(response.parsed_body['error']).to eq('invalid_request')
+      end
+
+      it 'revokes the old token' do
+        post '/oauth/token',
+             params: { grant_type: 'refresh_token', client_id: access_token.application.client_id,
+                       refresh_token: access_token.plaintext_refresh_token }
 
         expect(access_token.reload).to be_revoked
       end
@@ -451,10 +519,22 @@ RSpec.describe Administrate::MCP::OAuthController do
 
         it 'refuses the exchange' do
           post '/oauth/token',
-               params: { grant_type: 'refresh_token', refresh_token: access_token.plaintext_refresh_token }
+               params: { grant_type: 'refresh_token', client_id: access_token.application.client_id,
+                         refresh_token: access_token.plaintext_refresh_token }
 
           expect(response).to have_http_status(:bad_request)
         end
+      end
+    end
+
+    it 'refuses a request without its code or refresh token' do
+      client_id = create(:administrate_mcp_oauth_application).client_id
+
+      %w[authorization_code refresh_token].each do |grant_type|
+        post '/oauth/token', params: { grant_type:, client_id: }
+
+        expect(response).to have_http_status(:bad_request)
+        expect(response.parsed_body['error']).to eq('invalid_grant')
       end
     end
 

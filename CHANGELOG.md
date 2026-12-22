@@ -8,6 +8,14 @@ minor release may change behaviour a host depends on; the entry says so when it 
 
 ## [Unreleased]
 
+### Changed
+
+- **Behaviour change:** `POST /oauth/token` requires the `client_id` of the client the code or the refresh token was
+  issued to. Without it, the answer is `invalid_request`; with another client's, `invalid_grant`. It was ignored.
+- **Behaviour change:** the consent screen accepts an `http` loopback redirect URI only when the client registered one
+  with the same path and query. The port and the loopback host may still differ. It accepted any loopback
+  URI, even for a client that registered none.
+
 ### Fixed
 
 - An `on_error` object that only answers `call` is called with the exceptions of tools. An `on_error` that takes
@@ -19,6 +27,9 @@ minor release may change behaviour a host depends on; the entry says so when it 
   rack-attack does not define. A request to a throttled endpoint raised `NoMethodError`. A `remote_ip` the host
   defines is still used.
 - `sidekiq_retries` loads `sidekiq/api` itself, so a host that only requires `sidekiq` no longer gets an internal error.
+- A consent request without a `code_challenge` is refused with a 400. It showed the consent screen, then raised an
+  error on approval. An approval with a malformed challenge or a method other than `S256` is refused too.
+- `POST /oauth/token` without a `code` or a `refresh_token` answers `invalid_grant`. It raised a `TypeError`.
 
 ## [0.14.0] - 2026-12-22
 
