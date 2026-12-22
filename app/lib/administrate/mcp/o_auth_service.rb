@@ -38,7 +38,8 @@ module Administrate
       end
 
       def exchange_authorization_code(client_id:, code:, code_verifier:, redirect_uri:)
-        return missing_client_id if client_id.blank?
+        return missing_parameter('client_id') if client_id.blank?
+        return missing_parameter('code') if code.blank?
 
         grant = find_valid_grant(code)
         return error_result('invalid_grant') unless grant && issued_to?(grant, client_id)
@@ -51,7 +52,8 @@ module Administrate
       end
 
       def exchange_refresh_token(client_id:, refresh_token:)
-        return missing_client_id if client_id.blank?
+        return missing_parameter('client_id') if client_id.blank?
+        return missing_parameter('refresh_token') if refresh_token.blank?
 
         old_token = OAuthAccessToken.active.find_by_refresh_token(refresh_token.to_s)
         return error_result('invalid_grant') unless old_token && !old_token.expired? && issued_to?(old_token, client_id)
@@ -79,8 +81,8 @@ module Administrate
         credential.application&.client_id == client_id
       end
 
-      def missing_client_id
-        error_result('invalid_request', 'client_id is required')
+      def missing_parameter(name)
+        error_result('invalid_request', "#{name} is required")
       end
 
       def supported_challenge_method?(method)
