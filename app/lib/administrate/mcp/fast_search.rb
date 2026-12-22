@@ -22,7 +22,7 @@ module Administrate
       end
 
       def exact_term
-        term.downcase.tr('*', '%').presence || '%'
+        typed_term.downcase
       end
 
       private
@@ -32,9 +32,15 @@ module Administrate
       end
 
       def text_comparison(column, field)
-        return "LOWER(CAST(#{column} AS TEXT)) #{operator} ?" unless primary?(field)
+        return ["LOWER(CAST(#{column} AS TEXT)) #{operator} ?", pattern] unless primary?(field)
 
-        "CAST(#{column} AS TEXT) #{operator} ?"
+        terms = [pattern, typed_term].uniq
+        condition = terms.map { "CAST(#{column} AS TEXT) #{operator} ?" }.join(' OR ')
+        [condition, *terms]
+      end
+
+      def typed_term
+        term.tr('*', '%').presence || '%'
       end
 
       def uuid_primary_key_first?

@@ -23,6 +23,7 @@ module Administrate
         )
 
         def self.execute(admin:, include_entries: false) # rubocop:disable Lint/UnusedMethodArgument
+          require 'sidekiq/api'
           retry_set = ::Sidekiq::RetrySet.new
           data = { total_size: retry_set.size }
 

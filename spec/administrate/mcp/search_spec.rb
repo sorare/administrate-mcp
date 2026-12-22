@@ -22,6 +22,27 @@ RSpec.describe Administrate::MCP::Search do
     expect(search('needle_')).to be_empty
   end
 
+  describe 'an exact search on a slug' do
+    def exact(query)
+      Administrate::MCP::FastSearch.new(Widget.all, WidgetDashboard.new, query).run
+    end
+
+    it 'finds a slug stored with capitals, as typed' do
+      widget = create(:widget, slug: 'Upper-Slug')
+      create(:widget, slug: 'Upper-Slug-2')
+
+      expect(exact('Upper-Slug')).to eq([widget])
+      expect(exact('Upper-S*g')).to eq([widget])
+    end
+
+    it 'finds a lowercase slug whatever the case of the term' do
+      widget = create(:widget, slug: 'lower-slug')
+
+      expect(exact('Lower-Slug')).to eq([widget])
+      expect(exact('LOWER-S*')).to eq([widget])
+    end
+  end
+
   describe 'a uuid column' do
     let(:widget) { create(:widget) }
     let(:conditions) { %w[exact fuzzy].zip([Administrate::MCP::FastSearch, described_class]).to_h }

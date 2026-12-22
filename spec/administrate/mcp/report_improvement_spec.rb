@@ -46,6 +46,18 @@ RSpec.describe Administrate::MCP::ReportImprovement do
       expect(result.report.api_key).to eq(api_key)
     end
 
+    it 'attaches the key used last rather than one never used' do
+      create(:administrate_mcp_api_key, admin:, last_used_at: nil)
+
+      expect(result.report.api_key).to eq(api_key)
+    end
+
+    it 'attaches a key never used when the admin has no other' do
+      api_key.update!(last_used_at: nil)
+
+      expect(result.report.api_key).to eq(api_key)
+    end
+
     it 'hands the report to the on_feedback hook, carrying the persisted record' do
       seen = []
       Administrate::MCP.config.on_feedback = ->(report) { seen << report }
@@ -62,6 +74,15 @@ RSpec.describe Administrate::MCP::ReportImprovement do
       expect(result).to be_success
       expect(result.report.record).to be_persisted
       expect(reported.first.message).to eq('slack is down')
+    end
+
+    it 'reports the exception of the on_feedback hook to an on_error hook that takes the error id' do
+      reported = []
+      Administrate::MCP.config.on_feedback = ->(_report) { raise 'chat is down' }
+      Administrate::MCP.config.on_error = ->(exception, error_id:) { reported << [exception.message, error_id] }
+
+      expect(result).to be_success
+      expect(reported).to contain_exactly(['chat is down', a_string_matching(/\A\h{12}\z/)])
     end
 
     context 'when the caller authenticated over OAuth' do
