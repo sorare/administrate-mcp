@@ -15,6 +15,8 @@ minor release may change behaviour a host depends on; the entry says so when it 
 - **Behaviour change:** the consent screen accepts an `http` loopback redirect URI only when the client registered one
   with the same path and query. The port and the loopback host may still differ. It accepted any loopback
   URI, even for a client that registered none.
+- The README and the docs are rewritten. The reference moved from the README to pages of its own under `docs/`, with new
+  ones for the built-in tools, actions, custom tools and feedback.
 
 ### Fixed
 

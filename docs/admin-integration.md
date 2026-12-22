@@ -2,17 +2,26 @@
 
 [Back to README](../README.md)
 
+This page shows how to add the engine's API key and feedback consoles to your admin, expose those
+tables over the protocol, and customise the consent screen.
+
+- [The API key and feedback consoles](#the-api-key-and-feedback-consoles)
+- [What a host overrides](#what-a-host-overrides)
+- [Different columns](#different-columns)
+- [Listing the engine's tables over the protocol](#listing-the-engines-tables-over-the-protocol)
+- [Customising the consent screen](#customising-the-consent-screen)
+
 ## The API key and feedback consoles
 
 The engine ships the console for its own tables: two Administrate dashboards and two controller
 concerns. Include them in controllers of your own, so that authentication, the base controller and
-the policies stay yours:
+the policies stay yours.
 
 ```ruby
-# config/routes.rb, inside your admin namespace
+# config/routes.rb
 namespace :admin do
   resources :administrate_mcp_api_keys, only: %i[index show new create destroy]
-  # Only when config.persist_feedback is true; the table exists only then.
+  # Only when config.persist_feedback is true: the console has nothing to show without it.
   resources :administrate_mcp_feedbacks, only: %i[index show edit update]
 end
 
@@ -39,31 +48,33 @@ module Admin
 end
 ```
 
-`ApiKeysAdmin` generates the key, stores its digest, and puts the plaintext in the flash of the
-redirect that created it, because that response is the only place it can ever be read. `destroy`
-revokes rather than deletes, so the row still says what the token was. Both concerns point
-Administrate at the engine's model, which the controller's own name cannot spell.
+`ApiKeysAdmin`:
 
-The two empty subclasses are the part the engine cannot write for you. Administrate finds a
-dashboard by camelizing the controller's name, and an application that registers MCP as an
-inflection acronym expects `AdministrateMCPApiKeyDashboard` where one that does not expects
-`AdministrateMcpApiKeyDashboard`. Name the file `administrate_mcp_api_key_dashboard.rb` and the
-class whatever your own inflections produce for it; the columns come from the engine's class.
+- generates the key, stores its digest, and puts the plaintext in the flash of the redirect that
+  created it, because that response is the only place it can ever be read;
+- revokes on `destroy` rather than deleting, so the row still says what the token was;
+- takes the key owner from `config.current_admin`, so no host code decides it twice;
+- calls Pundit's `authorize` in its actions when your base controller offers it.
+
+Both concerns point Administrate at the engine's model, which the controller's own name cannot spell.
 
 The routes above leave out `edit` and `update`. If you add them, an admin can rename a key or take its
 write access away, but gives write access to one only when `mcp_write_access_allowed?` answers `true`,
 as when creating a key.
 
-The key owner comes from `config.current_admin`, so no host code decides it twice. If your base
-controller offers Pundit's `authorize`, both actions call it.
+**The two empty dashboard subclasses** are the part that the engine cannot write for you.
+Administrate finds a dashboard by camelizing the controller's name, and an application that registers
+MCP as an inflection acronym expects `AdministrateMCPApiKeyDashboard` where one that does not expects
+`AdministrateMcpApiKeyDashboard`. Name the file `administrate_mcp_api_key_dashboard.rb` and the class
+whatever your own inflections produce for it; the columns come from the engine's class.
 
-### What a host overrides
+## What a host overrides
 
 | Method | Default | Override to |
 | --- | --- | --- |
-| `mcp_write_access_allowed?` | `false` | let some admins mint write-enabled keys, or give write access to an existing one |
-| `mcp_api_key_owner` | `config.current_admin` | attribute the key to someone else |
-| `scoped_resource` | every key, newest first | show an admin only their own keys |
+| `mcp_write_access_allowed?` | `false` | Let some admins create write-enabled keys, or give write access to an existing one. |
+| `mcp_api_key_owner` | `config.current_admin` | Attribute the key to someone else. |
+| `scoped_resource` | every key, newest first | Show an admin only their own keys. |
 
 ```ruby
 module Admin
@@ -83,7 +94,7 @@ module Admin
 end
 ```
 
-### Different columns
+## Different columns
 
 Redefine the constants you want to change in your subclass:
 
@@ -93,12 +104,14 @@ class AdministrateMcpApiKeyDashboard < Administrate::MCP::ApiKeyDashboard
 end
 ```
 
-For a console mounted at a path Administrate cannot derive the dashboard from, name it explicitly:
+For a console mounted at a path that Administrate cannot derive the dashboard from, name it
+explicitly:
 
 ```ruby
 module Admin
   class AdministrateMcpApiKeysController < Admin::ApplicationController
     include Administrate::MCP::ApiKeysAdmin
+
     administrate_mcp_resource Administrate::MCP::ApiKey, dashboard: ApiKeyConsoleDashboard
   end
 end
@@ -144,19 +157,7 @@ record URLs from the namespaced route key, so it never shadows a resource of you
 
 ## Customising the consent screen
 
-Override `app/views/administrate/mcp/o_auth/authorize.html.erb` in your application. The template
-has `@application`, `@redirect_uri`, `@redirect_host` and `@scopes`.
+Override `app/views/administrate/mcp/o_auth/authorize.html.erb` in your application. The template has
+`@application`, `@redirect_uri`, `@redirect_host` and `@scopes`.
 
-## Feedback housekeeping
-
-The `administrate_mcp_feedbacks` table, its dashboard and this housekeeping service are only needed
-when `config.persist_feedback` is `true`. With it off, `report_mcp_improvement` still works and
-`on_feedback` still fires, just without a row behind it, and the table can be left out entirely; see
-[docs/configuration.md](configuration.md) for the setting.
-
-`Administrate::MCP::CleanOldFeedbacks.call(till: 2.months.ago)` deletes one batch of 10,000 and
-reports `more?`; schedule it however your app schedules work.
-
-`ReportImprovement`, which backs the `report_mcp_improvement` tool, is a plain object in the same
-style: it returns a result struct and does no scheduling of its own. Both services leave the decision
-of how and when to run them to the host application.
+Cleaning up old feedback rows is described in [Feedback](feedback.md#cleaning-up).

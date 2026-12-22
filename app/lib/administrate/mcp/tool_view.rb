@@ -5,8 +5,8 @@ module Administrate
     # An interactive view an MCP Apps host (SEP-1865) renders for a tool's result, served as a
     # `ui://` HTML resource. A subclass names its script and, optionally, its stylesheet; the
     # engine wraps them in a document with the shared runtime (`window.AdministrateMCP`), which
-    # speaks the host's postMessage protocol. A tool opts in with `tool_view`, an `mcp_action`
-    # with `view:`, and the server publishes nothing until the host sets `config.tool_views`.
+    # speaks the host's postMessage protocol. A tool opts in with `tool_view`, and the server
+    # publishes nothing until the host sets `config.tool_views`.
     class ToolView
       RUNTIME_DIR = File.expand_path('../../../../lib/administrate/mcp/tool_views', __dir__)
 
