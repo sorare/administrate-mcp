@@ -243,7 +243,8 @@ module Administrate
         end
 
         def self.sorts_every_row?(index)
-          [nil, :btree].include?(index.using) && index.where.nil? && index.opclasses.blank?
+          [nil, :btree].include?(index.using) && index.where.nil? && index.opclasses.blank? &&
+            index.orders.to_s.exclude?('NULLS') && index.valid?
         end
 
         def self.sortable_attributes(scope, dashboard)

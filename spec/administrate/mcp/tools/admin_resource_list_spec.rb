@@ -474,7 +474,8 @@ RSpec.describe Administrate::MCP::Tools::AdminResourceList do
         end
 
         it 'come by primary key when the index cannot sort every row' do
-          [{ using: :gin }, { using: :btree, where: 'price > 0' },
+          [{ using: :gin }, { using: :btree, where: 'price > 0' }, { using: :btree, valid: false },
+           { using: :btree, orders: { price: 'DESC NULLS LAST' } },
            { using: :btree, opclasses: { price: :text_pattern_ops } }].each do |options|
             index_price(**options)
 
